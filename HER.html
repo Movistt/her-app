@@ -3699,7 +3699,7 @@ export function settingsView() {
       <div class="list inset">
         <button type="button" class="row" data-update>
           ${rowIcon('restore')}
-          <div class="row-main"><div class="row-title">Check for updates</div><div class="row-sub" data-update-sub>Version 1.4 · 15.12.2026</div></div>
+          <div class="row-main"><div class="row-title">Check for updates</div><div class="row-sub" data-update-sub>Version 1.5 · 15.12.2026</div></div>
           ${chevron()}
         </button>
       </div>
@@ -3722,7 +3722,7 @@ export function settingsView() {
         </label>
       </div>
       <p class="settings-note">Everything lives only on this iPhone. A backup is one file with all pictures, letters and details — keep it in Files or iCloud Drive, and use it to restore here or on another device.</p>
-      <p class="settings-note" style="text-align:center;padding-bottom:30px">Version 1.4 · 15.12.2026</p>`,
+      <p class="settings-note" style="text-align:center;padding-bottom:30px">Version 1.5 · 15.12.2026</p>`,
     mount(el) {
       el.querySelector('[data-code]').addEventListener('click', codeSheet);
       const upd = el.querySelector('[data-update]'), updSub = el.querySelector('[data-update-sub]');
@@ -3732,7 +3732,7 @@ export function settingsView() {
         upd.disabled = false;
       };
       upd.addEventListener('click', () => {
-        if (!window.HerApp) { toast('Updates gibt es nur in der Android-App'); return; }
+        if (!window.HerApp) { toast('Dafür brauchst du die neue APK (HER.apk) – einmal installieren'); return; }
         upd.disabled = true; updSub.textContent = 'Suche nach Updates …';
         window.HerApp.update();
       });
