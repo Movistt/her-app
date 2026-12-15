@@ -65,6 +65,7 @@ public class MainActivity extends Activity {
                 return true;
             }
         });
+        web.addJavascriptInterface(new Bridge(), "HerApp");
         dropStaleCache();
         checkForUpdate();
         if (b != null) web.restoreState(b); else web.loadUrl("https://" + HOST + "/HER.html");
@@ -83,28 +84,53 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    /** Returns "new" (downloaded), "same" (already the latest) or "error". */
+    private String fetchUpdate() {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_URL + "?t=" + System.currentTimeMillis()).openConnection();
+            c.setConnectTimeout(8000); c.setReadTimeout(15000);
+            c.setUseCaches(false);
+            if (c.getResponseCode() != 200) return "error";
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[16384]; int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            byte[] data = out.toByteArray();
+            String text = new String(data, "UTF-8");
+            if (data.length < 50000 || !text.contains("</html>")) return "error"; // incomplete: keep what we have
+            File dst = new File(getFilesDir(), "HER.html");
+            byte[] have = dst.exists() ? java.nio.file.Files.readAllBytes(dst.toPath()) : readAsset();
+            if (java.util.Arrays.equals(have, data)) return "same";
+            File tmp = new File(getFilesDir(), "HER.html.tmp");
+            try (FileOutputStream fo = new FileOutputStream(tmp)) { fo.write(data); }
+            return tmp.renameTo(dst) ? "new" : "error";
+        } catch (Exception e) { return "error"; }
+    }
+
+    private byte[] readAsset() throws IOException {
+        try (InputStream in = getAssets().open("HER.html"); ByteArrayOutputStream o = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[16384]; int n;
+            while ((n = in.read(buf)) > 0) o.write(buf, 0, n);
+            return o.toByteArray();
+        }
+    }
+
     private void checkForUpdate() {
         new Thread(() -> {
-            try {
-                HttpURLConnection c = (HttpURLConnection) new URL(UPDATE_URL + "?t=" + System.currentTimeMillis()).openConnection();
-                c.setConnectTimeout(8000); c.setReadTimeout(15000);
-                c.setUseCaches(false);
-                if (c.getResponseCode() != 200) return;
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                try (InputStream in = c.getInputStream()) {
-                    byte[] buf = new byte[16384]; int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                }
-                byte[] data = out.toByteArray();
-                String text = new String(data, "UTF-8");
-                if (data.length < 50000 || !text.contains("</html>")) return; // not a complete page: keep what we have
-                File dst = new File(getFilesDir(), "HER.html");
-                if (dst.exists() && java.util.Arrays.equals(java.nio.file.Files.readAllBytes(dst.toPath()), data)) return; // nothing new
-                File tmp = new File(getFilesDir(), "HER.html.tmp");
-                try (FileOutputStream fo = new FileOutputStream(tmp)) { fo.write(data); }
-                if (tmp.renameTo(dst)) runOnUiThread(() -> android.widget.Toast.makeText(this, "Update geladen – beim nächsten Start aktiv", android.widget.Toast.LENGTH_LONG).show());
-            } catch (Exception ignored) { /* offline: just use the local copy */ }
+            if (fetchUpdate().equals("new")) runOnUiThread(() -> android.widget.Toast.makeText(this, "Update geladen – beim nächsten Start aktiv", android.widget.Toast.LENGTH_LONG).show());
         }).start();
+    }
+
+    /** Called from the settings page ("Check for updates"). */
+    private class Bridge {
+        @JavascriptInterface public void update() {
+            new Thread(() -> {
+                String r = fetchUpdate();
+                runOnUiThread(() -> web.evaluateJavascript("window.__herUpdate && window.__herUpdate('" + r + "')", null));
+            }).start();
+        }
+        @JavascriptInterface public void reload() { runOnUiThread(() -> web.reload()); }
     }
     private static String mime(String p) {
         if (p.endsWith(".html")) return "text/html";
