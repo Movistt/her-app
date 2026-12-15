@@ -1,0 +1,6 @@
+android-apk/build/
+android-apk/*.keystore
+android-apk/HER.apk
+*.apk
+*.idsig
+HER.backup.html
