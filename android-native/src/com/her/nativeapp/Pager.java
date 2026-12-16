@@ -105,19 +105,12 @@ final class Pager extends ViewGroup {
 
     void setPos(float p) {
         pos = p;
-        int w = getWidth(), h = getHeight(), near = Math.round(p);
+        int w = getWidth();
         for (int i = 0; i < count(); i++) {
-            View pg = getChildAt(i);
-            boolean show = i == near;
+            View pg = getChildAt(i); float off = i - p;
+            boolean show = Math.abs(off) < 1f;
             pg.setVisibility(show ? VISIBLE : INVISIBLE);
-            if (!show) continue;
-            float off = i - p;
-            List<View> l = new ArrayList<>(); collect(pg, l);
-            for (int k = 0; k < l.size(); k++) {
-                View v = l.get(k);
-                float big = (v.getWidth() > w * 0.6f && v.getHeight() > h * 0.35f) ? 0.12f : 1f; // wall-sized things barely spin
-                fly(v, Math.abs(off) < 0.0005f ? 0 : off, k, l.size(), w, big);
-            }
+            pg.setTranslationX(show ? off * w : 0);
         }
         if (listener != null) listener.onPos(p);
     }
