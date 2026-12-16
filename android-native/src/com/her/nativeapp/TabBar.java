@@ -66,8 +66,10 @@ final class TabBar extends View {
             int col = blend(Theme.text2, Theme.onAccent, act);
             drawIcon(c, i, sx + 10.5f * d, cy, col, act);
             if (act > 0.02f) {
-                tp.setColor(col); tp.setAlpha((int) (255 * Math.min(1f, act * 1.4f)));
-                c.save(); c.clipRect(Math.max(sx + 26 * d, pl + 10 * d), 0, Math.min(sx + cw, pl + pw - 8 * d), h); c.drawText(LABELS[i], sx + 28 * d - (1 - act) * 46 * d, cy + 5 * d, tp); c.restore();
+                float ta = Math.max(0f, Math.min(1f, (act - 0.55f) / 0.4f)), tsl = Math.max(0f, Math.min(1f, (act - 0.4f) / 0.6f));
+                if (ta <= 0f) continue;
+                tp.setColor(col); tp.setAlpha((int) (255 * ta));
+                c.save(); c.clipRect(Math.max(sx + 26 * d, pl + 10 * d), 0, Math.min(sx + cw, pl + pw - 8 * d), h); c.drawText(LABELS[i], sx + 28 * d - (1 - tsl) * 40 * d, cy + 5 * d, tp); c.restore();
             }
         }
     }
