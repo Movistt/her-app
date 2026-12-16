@@ -18,10 +18,32 @@ final class Updater {
         pending = false; install(a);
     }
 
+    /** installs through the PackageInstaller session API: the system confirmation opens right away, no file-viewer hand-off */
     private static void install(Activity a) {
-        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.her.nativeapp.apk/update.apk"), "application/vnd.android.package-archive")
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-        a.startActivity(i);
+        try {
+            android.content.pm.PackageInstaller pi = a.getPackageManager().getPackageInstaller();
+            android.content.pm.PackageInstaller.SessionParams sp = new android.content.pm.PackageInstaller.SessionParams(android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            int id = pi.createSession(sp);
+            try (android.content.pm.PackageInstaller.Session s = pi.openSession(id); InputStream in = new FileInputStream(new File(a.getCacheDir(), "update.apk")); OutputStream o = s.openWrite("her", 0, -1)) {
+                byte[] b = new byte[65536]; int n; while ((n = in.read(b)) > 0) o.write(b, 0, n);
+                s.fsync(o);
+                String action = "com.her.nativeapp.INSTALL_" + id;
+                a.getApplicationContext().registerReceiver(new android.content.BroadcastReceiver() {
+                    @Override public void onReceive(android.content.Context c, Intent in2) {
+                        if (in2.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -1) == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                            Intent confirm = in2.getParcelableExtra(Intent.EXTRA_INTENT);
+                            if (confirm != null) { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); c.startActivity(confirm); }
+                        } else { try { c.unregisterReceiver(this); } catch (Exception ignored) {} }
+                    }
+                }, new android.content.IntentFilter(action));
+                android.app.PendingIntent pend = android.app.PendingIntent.getBroadcast(a, id, new Intent(action).setPackage(a.getPackageName()), android.app.PendingIntent.FLAG_MUTABLE | android.app.PendingIntent.FLAG_UPDATE_CURRENT);
+                s.commit(pend.getIntentSender());
+            }
+        } catch (Exception e) {
+            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.her.nativeapp.apk/update.apk"), "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            a.startActivity(i);
+        }
     }
 
     static final String BASE = "https://movistt.github.io/her-app/native/";
