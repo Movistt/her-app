@@ -51,6 +51,7 @@ final class Pager extends ViewGroup {
             float f = Math.min(1f, (ns - t0) / 1e6f / dur), covered = f * legTotal, p;
             if (legs.length == 2) p = legs[0] + legDir * covered;
             else p = covered <= legLen1 ? legs[0] + legDir * covered : legs[2] + legDir * (covered - legLen1);
+            f = 1f - (1f - f) * (1f - f); covered = f * legTotal; p = legs[0] + legDir * covered;
             if (f >= 1f) { pos = target; animating = false; t0 = 0; setPos(pos); settled(); return; }
             setPos(p);
             Choreographer.getInstance().postFrameCallback(this);
@@ -67,9 +68,14 @@ final class Pager extends ViewGroup {
 
     private int objectCount(int page) { List<View> l = new ArrayList<>(); if (page >= 0 && page < count()) collect(getChildAt(page), l); return Math.max(1, l.size()); }
 
-    void animateTo(int i) { // no animation time: snap, so fast swiping never waits
-        i = Math.max(0, Math.min(count() - 1, i));
-        target = i; stop(); pos = i; setPos(pos); settled();
+    // pages sit side by side; releasing settles with a very short slide that a new touch can interrupt at any time
+    void animateTo(int i) {
+        i = Math.max(0, Math.min(count() - 1, i)); target = i;
+        if (Math.abs(i - pos) < 0.001f) { stop(); pos = i; setPos(pos); settled(); return; }
+        legs = new float[]{pos, i}; legDir = i > pos ? 1 : -1; legTotal = legLen1 = Math.abs(i - pos);
+        dur = Math.max(70f, 140f * legTotal);
+        animating = true; t0 = 0;
+        Choreographer.getInstance().postFrameCallback(tick);
     }
 
     private void stop() { animating = false; t0 = 0; }
