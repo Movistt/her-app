@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
         root.addView(tabs, lp);
         tabs.setElevation(10 * d);
         pager.listener = new Pager.Listener() {
-            @Override public void onPos(float p) { tabs.setPos(p); }
+            @Override public void onPos(float p) { tabs.setPos(p); if (pages.homeView != null) pages.homeView.pagerPos(p); }
             @Override public void onSettled(int i) { if (i != 4) pages.lock(); }
         };
         setContentView(root);

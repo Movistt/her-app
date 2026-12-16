@@ -28,6 +28,7 @@ final class Pages {
     // ---------- building blocks ----------
     interface Picker { void pick(java.util.function.Consumer<android.net.Uri> cb); }
     Picker picker;
+    HomeView homeView;
 
     private LinearLayout scaffold(String title, ScrollView[] out) { return scaffold(title, out, null); }
 
@@ -180,7 +181,7 @@ final class Pages {
 
         float sagDp = Math.max(26, Math.min(56, a.getResources().getDisplayMetrics().heightPixels / d * 0.055f));
         HomeView hv = new HomeView(a, slot, 56, 92);
-        hv.setBackgroundColor(Theme.bg);
+        hv.setBackgroundColor(Theme.bg); homeView = hv;
         FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-1, -1); cl.topMargin = dp(56 + sagDp + 18); cl.bottomMargin = dp(104);
         col.setGravity(Gravity.CENTER_HORIZONTAL | Gravity.CENTER_VERTICAL);
         hv.addView(col, cl);

@@ -86,9 +86,20 @@ final class BoardView extends View {
         c.drawColor(0xFF000000);
         c.save(); c.translate(tx, ty); c.scale(sc, sc);
         // sc is in px per wall unit; wall units are dp-like, so pins are drawn at wall size * density via sc
-        for (JSONObject o : photos) drawPin(c, o);
+        int n = photos.size();
+        for (int i = 0; i < n; i++) {
+            JSONObject o = photos.get(i);
+            if (flyOff == 0) { drawPin(c, o); continue; }
+            float f = Pager.frac(flyOff, i, n), h = pinH(o.optJSONObject("image"));
+            c.save(); c.translate(f * getWidth() / sc, 0); c.rotate(f * Pager.ROT, (float) o.optDouble("x") + PIN_W / 2, (float) o.optDouble("y") + h / 2);
+            drawPin(c, o); c.restore();
+        }
         c.restore();
     }
+
+    private float flyOff;
+    /** Page change: every picture flies on its own (0 = at rest). */
+    void fly(float off) { if (off != flyOff) { flyOff = off; invalidate(); } }
 
     private void drawPin(Canvas c, JSONObject o) {
         float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"), r = (float) o.optDouble("r", 0);
