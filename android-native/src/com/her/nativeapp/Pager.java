@@ -2,58 +2,29 @@ package com.her.nativeapp;
 
 import android.content.Context;
 import android.view.*;
-import android.view.animation.PathInterpolator;
-import android.widget.*;
-import java.util.ArrayList;
-import java.util.List;
 
-/**
- * Page changes: the pages stay where they are, only the things on them fly (out to one side, in from the other,
- * spinning, with a small stagger and overshoot). pos is fractional (1.5 = halfway) and drives everything,
- * so a dragging finger scrubs the flight.
- */
+/** Swipe between pages: they stick to the finger 1:1, release settles with a spring. pos is fractional (1.5 = halfway). */
 final class Pager extends ViewGroup {
     interface Listener { void onPos(float pos); void onSettled(int index); }
 
-    // chosen in the preview: 350 ms, 50 ms stagger, 180°, overshoot 1.1
-    static final float DUR = 350, DUR_IN = 430, GAP = 50, ROT = 180;
-    private static final PathInterpolator OUT = new PathInterpolator(.5f, 0f, 1f, .6f), IN = new PathInterpolator(.3f, 1.1f, .5f, 1f);
-
-    static float gap(int n) { return n <= 1 ? 0 : Math.min(GAP, 300f / (n - 1)); }
-    static float tOut(int n) { return DUR + (n - 1) * gap(n); }
-    static float tIn(int n) { return DUR_IN + (n - 1) * gap(n); }
-
-    /** Signed flight of object k of n, in screen widths, for a page that is `off` pages away from the front (0 = at rest). */
-    static float frac(float off, int k, int n) {
-        float u = Math.abs(off), s = Math.min(1f, u * 2f), f;
-        if (off < 0) { // leaving to the left (accelerating)
-            float local = Math.max(0f, Math.min(1f, (s * tOut(n) - k * gap(n)) / DUR));
-            f = OUT.getInterpolation(local);
-        } else { // coming in from the right (overshoot)
-            float local = Math.max(0f, Math.min(1f, ((1f - s) * tIn(n) - k * gap(n)) / DUR_IN));
-            f = 1f - IN.getInterpolation(local);
-        }
-        return off < 0 ? -f : f;
-    }
-
-    private float pos, target;
+    private float pos, vel, target;
     private boolean animating, dragging;
     private float downX, downY, startPos;
     private int startPage;
     private VelocityTracker vt;
     private final int slop;
     Listener listener;
-    private float[] legs; private float legTotal, legLen1, legDir, dur; private long t0;
+    private long lastFrame;
     private final Choreographer.FrameCallback tick = new Choreographer.FrameCallback() {
         @Override public void doFrame(long ns) {
             if (!animating) return;
-            if (t0 == 0) t0 = ns;
-            float f = Math.min(1f, (ns - t0) / 1e6f / dur), covered = f * legTotal, p;
-            if (legs.length == 2) p = legs[0] + legDir * covered;
-            else p = covered <= legLen1 ? legs[0] + legDir * covered : legs[2] + legDir * (covered - legLen1);
-            f = 1f - (1f - f) * (1f - f); covered = f * legTotal; p = legs[0] + legDir * covered;
-            if (f >= 1f) { pos = target; animating = false; t0 = 0; setPos(pos); settled(); return; }
-            setPos(p);
+            float dt = lastFrame == 0 ? 1f / 60 : Math.min(0.034f, (ns - lastFrame) / 1e9f);
+            lastFrame = ns;
+            final float k = 420f, c = 2f * (float) Math.sqrt(k) * 0.93f;
+            vel += (-k * (pos - target) - c * vel) * dt;
+            pos += vel * dt;
+            if (Math.abs(pos - target) < 0.0006f && Math.abs(vel) < 0.01f) { pos = target; vel = 0; animating = false; lastFrame = 0; setPos(pos); settled(); return; }
+            setPos(pos);
             Choreographer.getInstance().postFrameCallback(this);
         }
     };
@@ -66,48 +37,30 @@ final class Pager extends ViewGroup {
 
     void jump(int i) { stop(); pos = target = i; setPos(pos); settled(); }
 
-    private int objectCount(int page) { List<View> l = new ArrayList<>(); if (page >= 0 && page < count()) collect(getChildAt(page), l); return Math.max(1, l.size()); }
-
-    // pages sit side by side; releasing settles with a very short slide that a new touch can interrupt at any time
     void animateTo(int i) {
-        i = Math.max(0, Math.min(count() - 1, i)); target = i;
-        if (Math.abs(i - pos) < 0.001f) { stop(); pos = i; setPos(pos); settled(); return; }
-        legs = new float[]{pos, i}; legDir = i > pos ? 1 : -1; legTotal = legLen1 = Math.abs(i - pos);
-        dur = Math.max(70f, 140f * legTotal);
-        animating = true; t0 = 0;
+        target = Math.max(0, Math.min(count() - 1, i));
+        if (animating) return;
+        animating = true; lastFrame = 0; layers(true);
         Choreographer.getInstance().postFrameCallback(tick);
     }
 
-    private void stop() { animating = false; t0 = 0; }
+    private void stop() { animating = false; lastFrame = 0; vel = 0; }
 
-    private void settled() { if (listener != null) listener.onSettled(Math.round(pos)); }
+    private void settled() { layers(false); if (listener != null) listener.onSettled(Math.round(pos)); }
 
-    // ---- the things that fly ----
-    static void collect(View v, List<View> out) {
-        if (v instanceof HomeView) { ((HomeView) v).flyers(out); return; }
-        if (v instanceof ScrollView) { View c = ((ScrollView) v).getChildAt(0); if (c instanceof ViewGroup) addKids((ViewGroup) c, out); else if (c != null) out.add(c); return; }
-        if (v instanceof FrameLayout) { FrameLayout g = (FrameLayout) v; if (g.getChildCount() == 1) { collect(g.getChildAt(0), out); return; } addKids(g, out); return; }
-        if (v instanceof LinearLayout && ((LinearLayout) v).getOrientation() == LinearLayout.VERTICAL && ((LinearLayout) v).getChildCount() > 1) { addKids((ViewGroup) v, out); return; }
-        out.add(v);
-    }
-    private static void addKids(ViewGroup g, List<View> out) { for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i).getVisibility() != GONE) out.add(g.getChildAt(i)); }
-
-    private static void reset(View page) { List<View> l = new ArrayList<>(); collect(page, l); for (View v : l) fly(v, 0, 0, 1, 1, 1); }
-
-    private static void fly(View v, float off, int k, int n, int w, float rotScale) {
-        if (v instanceof BoardView) { ((BoardView) v).fly(off); return; }
-        float f = off == 0 ? 0 : frac(off, k, n);
-        v.setTranslationX(f * w); v.setRotation(f * ROT * rotScale);
+    private void layers(boolean on) {
+        for (int i = 0; i < count(); i++) getChildAt(i).setLayerType(on ? LAYER_TYPE_HARDWARE : LAYER_TYPE_NONE, null);
     }
 
     void setPos(float p) {
         pos = p;
         int w = getWidth();
         for (int i = 0; i < count(); i++) {
-            View pg = getChildAt(i); float off = i - p;
+            View v = getChildAt(i);
+            float off = i - p;
             boolean show = Math.abs(off) < 1f;
-            pg.setVisibility(show ? VISIBLE : INVISIBLE);
-            pg.setTranslationX(show ? off * w : 0);
+            v.setVisibility(show ? VISIBLE : INVISIBLE);
+            v.setTranslationX(off * w);
         }
         if (listener != null) listener.onPos(p);
     }
@@ -127,11 +80,11 @@ final class Pager extends ViewGroup {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 downX = e.getX(); downY = e.getY();
-                if (animating) { stop(); beginDrag(e); return true; } // catch a page that is still flying
+                if (animating) { stop(); layers(true); beginDrag(e); return true; } // catch a page that is still flying
                 break;
             case MotionEvent.ACTION_MOVE:
                 float dx = e.getX() - downX, dy = e.getY() - downY;
-                if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.1f) { beginDrag(e); return true; }
+                if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.1f) { layers(true); beginDrag(e); return true; }
                 break;
         }
         return false;
@@ -146,7 +99,7 @@ final class Pager extends ViewGroup {
     }
 
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (!dragging) { int am = e.getActionMasked(); if (am == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); if (animating) { stop(); beginDrag(e); } return true; } if (am == MotionEvent.ACTION_MOVE) { float dx = e.getX() - downX, dy = e.getY() - downY; if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.1f) beginDrag(e); } return true; }
+        if (!dragging) { int am = e.getActionMasked(); if (am == MotionEvent.ACTION_DOWN) { downX = e.getX(); downY = e.getY(); if (animating) { stop(); layers(true); beginDrag(e); } return true; } if (am == MotionEvent.ACTION_MOVE) { float dx = e.getX() - downX, dy = e.getY() - downY; if (Math.abs(dx) > slop && Math.abs(dx) > Math.abs(dy) * 1.1f) { layers(true); beginDrag(e); } } return true; }
         vt.addMovement(e);
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_MOVE: {
@@ -160,6 +113,7 @@ final class Pager extends ViewGroup {
                 vt.computeCurrentVelocity(1000);
                 float v = -vt.getXVelocity() / getWidth(); // pages per second
                 vt.recycle(); vt = null; dragging = false;
+                vel = v;
                 float prog = pos - startPage + v * 0.12f; int t = prog > 0.22f ? startPage + 1 : prog < -0.22f ? startPage - 1 : startPage;
                 t = Math.max(startPage - 1, Math.min(startPage + 1, t));
                 animateTo(t);
