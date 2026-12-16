@@ -413,6 +413,7 @@ final class Pages {
 
     /** staggered fade-in of the rows of a page that is about to slide in */
     void animateIn(View page) {
+        if (true) return; // no appearing animation on the pages any more
         ScrollView sv = firstScroll(page); if (sv == null || !(sv.getChildAt(0) instanceof LinearLayout)) return;
         LinearLayout col = (LinearLayout) sv.getChildAt(0);
         for (int i = 0; i < Math.min(col.getChildCount(), 9); i++) {
