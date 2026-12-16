@@ -21,7 +21,21 @@ final class TabBar extends View {
         setClickable(true);
     }
 
-    void setPos(float p) { pos = p; invalidate(); }
+    private float target, vel, sq; private boolean running; private long lastNs;
+    private final Choreographer.FrameCallback tick = new Choreographer.FrameCallback() {
+        @Override public void doFrame(long ns) {
+            float dt = lastNs == 0 ? 1f / 60 : Math.min(0.034f, (ns - lastNs) / 1e9f); lastNs = ns;
+            final float k = 190f, c = 2f * (float) Math.sqrt(k) * 0.5f;
+            vel += (-k * (pos - target) - c * vel) * dt; pos += vel * dt;
+            sq = Math.min(0.14f, Math.abs(vel) * 0.035f);
+            if (Math.abs(pos - target) < 0.002f && Math.abs(vel) < 0.02f) { pos = target; vel = 0; sq = 0; running = false; lastNs = 0; invalidate(); return; }
+            invalidate(); Choreographer.getInstance().postFrameCallback(this);
+        }
+    };
+
+    /** liquid pill: chases the pager position with a springy overshoot and squashes while moving */
+    private boolean inited;
+    void setPos(float p) { target = p; if (!inited) { inited = true; pos = p; invalidate(); return; } if (!running) { running = true; lastNs = 0; Choreographer.getInstance().postFrameCallback(tick); } }
 
     private void layoutTabs() {
         float base = 44 * d, inner = getWidth() - 20 * d, sum = 0;
@@ -45,7 +59,7 @@ final class TabBar extends View {
         if (pos < 0) { a = 0; f = 0; } if (pos > 4) { a = 3; f = 1; }
         float pl = x[a] + (x[a + 1] - x[a]) * f, pw = w[a] + (w[a + 1] - w[a]) * f;
         p.setStyle(Paint.Style.FILL); p.setColor(Theme.accent);
-        c.drawRoundRect(pl, top, pl + pw, top + th, th / 2, th / 2, p);
+        float sh = th * sq / 2; c.drawRoundRect(pl, top + sh, pl + pw, top + th - sh, th / 2, th / 2, p);
         for (int i = 0; i < 5; i++) {
             float act = Math.max(0, 1 - Math.abs(pos - i)), tw = tp.measureText(LABELS[i]);
             float cw = 21 * d + act * (7 * d + tw), sx = x[i] + (w[i] - cw) / 2, cy = h / 2;
