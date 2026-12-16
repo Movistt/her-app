@@ -226,15 +226,13 @@ final class Pages {
         return hv;
     }
 
-    private void settingsMenu() {
-        Sheet.list(a, "Settings", new String[]{"Check for updates  ·  Version " + Updater.versionName(a), "Restore from backup", "Back up all data", settings().optString("wishCode", "").isEmpty() ? "Set wishlist code" : "Change wishlist code", "Appearance", "Edit profile"}, i -> {
-            if (i == 0) { Sheet.toast(a, "Checking …"); Updater.check(a, (s, dt) -> Sheet.toast(a, s.equals("same") ? "You already have the latest version" : s.equals("installing") ? "Update " + dt + " downloaded" : s.equals("needperm") ? "Allow installing from HER and go back: the update starts by itself" : "Update not possible – internet? (" + dt + ")")); }
-            else if (i == 1) { if (onImport != null) onImport.run(); }
-            else if (i == 2) { if (onExport != null) onExport.run(); }
-            else if (i == 3) codeSheet();
-            else if (i == 4) appearanceSheet();
-            else profileForm();
-        });
+    void openSettings() { SettingsPanel.show(a, this); }
+    private void settingsMenu() { openSettings(); }
+    boolean hasCode() { return !settings().optString("wishCode", "").isEmpty(); }
+
+    void checkUpdate() {
+        Sheet.toast(a, "Checking …");
+        Updater.check(a, (s, dt) -> Sheet.toast(a, s.equals("same") ? "You already have the latest version" : s.equals("installing") ? "Update " + dt + " downloaded" : s.equals("needperm") ? "Allow installing from HER and go back: the update starts by itself" : "Update not possible – internet? (" + dt + ")"));
     }
 
     private void appearanceSheet() {
@@ -262,7 +260,7 @@ final class Pages {
         }
     }
 
-    private void profileForm() {
+    void profileForm() {
         JSONObject pr = store.profileObj();
         form("Profile", new String[]{"Name", "Nickname", "Together since (yyyy-mm-dd)", "Anniversary (yyyy-mm-dd, optional)"},
             new String[]{pr.optString("name", ""), pr.optString("nickname", ""), pr.optString("startDate", ""), pr.optString("anniversary", "")}, null,
@@ -693,7 +691,7 @@ final class Pages {
 
     private GradientDrawable dot(boolean on) { GradientDrawable g = new GradientDrawable(); g.setShape(GradientDrawable.OVAL); if (on) g.setColor(Theme.accent); else g.setStroke(dp(2), Theme.text3); return g; }
 
-    private void codeSheet() {
+    void codeSheet() {
         JSONObject st = settings(); String cur = st.optString("wishCode", "");
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         EditText old = cur.isEmpty() ? null : Sheet.field(a, "Current code", "", false);

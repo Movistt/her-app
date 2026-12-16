@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
             @Override public void onTarget(int i) { if (i != 0) pages.animateIn(pager.getChildAt(i)); }
         };
         lastTab = start; setContentView(root);
+        if (SettingsPanel.reopen) { SettingsPanel.reopen = false; root.post(() -> pages.openSettings()); }
         pager.post(() -> {
             pager.jump(start); tabs.setPos(start);
             if (intro && start == 0 && pages.homeView != null) {
@@ -65,7 +66,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) { if (req == Gallery.REQ) Gallery.permissionResult(); }
 
-    @Override public void onBackPressed() { if (Welcome.back()) return; if (Sheet.dismissCurrent() || PinEditor.dismiss() || AvatarEditor.dismiss() || Gallery.dismiss()) return; if (pager != null && pager.index() == 3 && pages.aboutBack()) return; super.onBackPressed(); }
+    @Override public void onBackPressed() { if (Welcome.back() || SettingsPanel.back()) return; if (Sheet.dismissCurrent() || PinEditor.dismiss() || AvatarEditor.dismiss() || Gallery.dismiss()) return; if (pager != null && pager.index() == 3 && pages.aboutBack()) return; super.onBackPressed(); }
 
     private void saveBackup() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/json"); i.putExtra(Intent.EXTRA_TITLE, "HER-backup.json");
