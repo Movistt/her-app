@@ -120,7 +120,7 @@ final class BoardView extends View {
 
     // ---- touch ----
     private JSONObject dragging; private float sx, sy, stx, sty, ox, oy; private boolean moved, pinching; private JSONObject down;
-    private float pd, pmx, pmy, ps, ptx, pty;
+    private float pd, pmx, pmy, ps, ptx, pty; private boolean multi;
 
     private JSONObject hit(float px, float py) {
         float wx = (px - tx) / sc, wy = (py - ty) / sc;
@@ -131,14 +131,14 @@ final class BoardView extends View {
     @Override public boolean onTouchEvent(MotionEvent e) {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                getParent().requestDisallowInterceptTouchEvent(true);
+                multi = false;
                 sx = e.getX(); sy = e.getY(); stx = tx; sty = ty; moved = false; pinching = false; down = hit(sx, sy);
-                if (down != null && arranging) { dragging = down; ox = (float) down.optDouble("x"); oy = (float) down.optDouble("y"); invalidate(); }
+                if (down != null && arranging) { getParent().requestDisallowInterceptTouchEvent(true); dragging = down; ox = (float) down.optDouble("x"); oy = (float) down.optDouble("y"); invalidate(); }
                 return true;
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (e.getPointerCount() == 2) {
                     if (dragging != null) { try { dragging.put("x", ox); dragging.put("y", oy); } catch (Exception ignored) {} dragging = null; }
-                    pinching = true; moved = true; pd = dist(e); pmx = (e.getX(0) + e.getX(1)) / 2; pmy = (e.getY(0) + e.getY(1)) / 2; ps = sc; ptx = tx; pty = ty;
+                    getParent().requestDisallowInterceptTouchEvent(true); multi = true; pinching = true; moved = true; pd = dist(e); pmx = (e.getX(0) + e.getX(1)) / 2; pmy = (e.getY(0) + e.getY(1)) / 2; ps = sc; ptx = tx; pty = ty;
                 }
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -148,12 +148,12 @@ final class BoardView extends View {
                     float bx = (pmx - ptx) / ps, by = (pmy - pty) / ps;
                     sc = s; tx = mx - bx * s; ty = my - by * s; haveView = true; invalidate(); return true;
                 }
-                if (pinching) return true;
+                if (pinching || multi) return true;
                 float dx = e.getX() - sx, dy = e.getY() - sy;
                 if (!moved && Math.hypot(dx, dy) > 8 * d) moved = true;
                 if (!moved) return true;
                 if (dragging != null) { try { dragging.put("x", ox + dx / sc); dragging.put("y", oy + dy / sc); } catch (Exception ignored) {} }
-                else { tx = stx + dx; ty = sty + dy; haveView = true; }
+                else return true; // one finger never pans: it swipes between pages
                 invalidate(); return true;
             case MotionEvent.ACTION_POINTER_UP:
                 if (pinching && e.getPointerCount() == 2) { pinching = false; int k = e.getActionIndex() == 0 ? 1 : 0; sx = e.getX(k); sy = e.getY(k); stx = tx; sty = ty; moved = true; down = null; }
