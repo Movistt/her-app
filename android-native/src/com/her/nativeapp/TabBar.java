@@ -25,7 +25,7 @@ final class TabBar extends View {
     private final Choreographer.FrameCallback tick = new Choreographer.FrameCallback() {
         @Override public void doFrame(long ns) {
             float dt = lastNs == 0 ? 1f / 60 : Math.min(0.034f, (ns - lastNs) / 1e9f); lastNs = ns;
-            final float k = 190f, c = 2f * (float) Math.sqrt(k) * 0.5f;
+            final float k = 190f, c = 2f * (float) Math.sqrt(k) * 0.8f;
             vel += (-k * (pos - target) - c * vel) * dt; pos += vel * dt;
             sq = Math.min(0.14f, Math.abs(vel) * 0.035f);
             if (Math.abs(pos - target) < 0.002f && Math.abs(vel) < 0.02f) { pos = target; vel = 0; sq = 0; running = false; lastNs = 0; invalidate(); return; }
