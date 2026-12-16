@@ -67,18 +67,9 @@ final class Pager extends ViewGroup {
 
     private int objectCount(int page) { List<View> l = new ArrayList<>(); if (page >= 0 && page < count()) collect(getChildAt(page), l); return Math.max(1, l.size()); }
 
-    void animateTo(int i) {
+    void animateTo(int i) { // no animation time: snap, so fast swiping never waits
         i = Math.max(0, Math.min(count() - 1, i));
-        target = i;
-        float a = pos;
-        if (Math.abs(i - a) < 0.001f) { stop(); pos = i; setPos(pos); settled(); return; }
-        legDir = i > a ? 1 : -1;
-        if (Math.abs(i - a) > 1f) { float m1 = Math.round(a) + legDir * 0.5f, m2 = i - legDir * 0.5f; legs = new float[]{a, m1, m2, i}; legLen1 = Math.abs(m1 - a); legTotal = legLen1 + Math.abs(i - m2); }
-        else { legs = new float[]{a, i}; legTotal = Math.abs(i - a); legLen1 = legTotal; }
-        float unit = tOut(objectCount(Math.round(a))) + tIn(objectCount(i));
-        dur = Math.max(160f, legTotal * unit);
-        animating = true; t0 = 0;
-        Choreographer.getInstance().postFrameCallback(tick);
+        target = i; stop(); pos = i; setPos(pos); settled();
     }
 
     private void stop() { animating = false; t0 = 0; }
