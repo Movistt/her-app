@@ -14,16 +14,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        Theme.init(this);
-        Window w = getWindow();
-        w.setStatusBarColor(Theme.bg); w.setNavigationBarColor(Theme.bg);
-        if (!Theme.dark) w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         store = new Store(this);
         build(0);
         if (Welcome.needed(this)) Welcome.show(this);
     }
 
     private void build(int start) {
+        Theme.init(this);
+        Window w = getWindow();
+        w.setStatusBarColor(Theme.bg); w.setNavigationBarColor(Theme.bg);
+        w.getDecorView().setBackgroundColor(Theme.bg);
+        w.getDecorView().setSystemUiVisibility(Theme.dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         float d = getResources().getDisplayMetrics().density;
         pages = new Pages(this, store);
         pages.onImport = this::pickBackup; pages.onExport = this::saveBackup;

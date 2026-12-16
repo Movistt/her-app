@@ -9,8 +9,11 @@ final class Theme {
     static boolean dark;
     static int bg, surface, surface2, fill, sep, text, text2, text3, accent, onAccent, bar;
 
+    static String appearance(Context c) { return c.getSharedPreferences("her", 0).getString("appearance", "auto"); }
+
     static void init(Context c) {
-        dark = (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        String m = appearance(c);
+        dark = m.equals("dark") || (m.equals("auto") && (c.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
         if (dark) {
             bg = Color.parseColor("#0d0b0a"); surface = Color.parseColor("#1a1613"); surface2 = Color.parseColor("#231e1a");
             fill = Color.argb(30, 255, 235, 215); sep = Color.argb(28, 255, 235, 215);

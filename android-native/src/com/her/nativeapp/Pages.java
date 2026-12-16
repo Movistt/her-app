@@ -227,13 +227,39 @@ final class Pages {
     }
 
     private void settingsMenu() {
-        Sheet.list(a, "Settings", new String[]{"Check for updates  ·  Version " + Updater.versionName(a), "Restore from backup", "Back up all data", settings().optString("wishCode", "").isEmpty() ? "Set wishlist code" : "Change wishlist code", "Edit profile"}, i -> {
+        Sheet.list(a, "Settings", new String[]{"Check for updates  ·  Version " + Updater.versionName(a), "Restore from backup", "Back up all data", settings().optString("wishCode", "").isEmpty() ? "Set wishlist code" : "Change wishlist code", "Appearance", "Edit profile"}, i -> {
             if (i == 0) { Sheet.toast(a, "Checking …"); Updater.check(a, (s, dt) -> Sheet.toast(a, s.equals("same") ? "You already have the latest version" : s.equals("installing") ? "Update " + dt + " downloaded" : s.equals("needperm") ? "Allow installing from HER and go back: the update starts by itself" : "Update not possible – internet? (" + dt + ")")); }
             else if (i == 1) { if (onImport != null) onImport.run(); }
             else if (i == 2) { if (onExport != null) onExport.run(); }
             else if (i == 3) codeSheet();
+            else if (i == 4) appearanceSheet();
             else profileForm();
         });
+    }
+
+    private void appearanceSheet() {
+        final String[] sel = {Theme.appearance(a)};
+        final String[][] opts = {{"auto", "◐", "Auto"}, {"light", "☀", "Light"}, {"dark", "☾", "Dark"}};
+        LinearLayout row = new LinearLayout(a); final java.util.List<LinearLayout> tiles = new java.util.ArrayList<>();
+        for (String[] o : opts) {
+            LinearLayout t = new LinearLayout(a); t.setOrientation(LinearLayout.VERTICAL); t.setGravity(Gravity.CENTER); t.setTag(o[0]);
+            TextView ic = text(o[1], 24, Theme.text2, false); ic.setGravity(Gravity.CENTER); t.addView(ic);
+            TextView lb = text(o[2], 14, Theme.text2, false); lb.setGravity(Gravity.CENTER); lb.setPadding(0, dp(6), 0, 0); t.addView(lb);
+            t.setOnClickListener(v -> { sel[0] = o[0]; paintTiles(tiles, sel[0]); });
+            tiles.add(t);
+            LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(84), 1); l.setMargins(dp(4), dp(4), dp(4), dp(4)); row.addView(t, l);
+        }
+        paintTiles(tiles, sel[0]);
+        Sheet.open(a, "Appearance", row, new Sheet.Action("Cancel", 0, null), new Sheet.Action("Save", 1, () -> {
+            a.getSharedPreferences("her", 0).edit().putString("appearance", sel[0]).apply();
+            if (onChanged != null) onChanged.run(); }));
+    }
+
+    private void paintTiles(java.util.List<LinearLayout> tiles, String sel) {
+        for (LinearLayout t : tiles) {
+            boolean on = t.getTag().equals(sel); t.setBackground(card(on ? Theme.accent : Theme.fill, 16));
+            for (int i = 0; i < t.getChildCount(); i++) ((TextView) t.getChildAt(i)).setTextColor(on ? Theme.onAccent : Theme.text2);
+        }
     }
 
     private void profileForm() {
