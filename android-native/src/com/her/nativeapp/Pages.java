@@ -227,7 +227,7 @@ final class Pages {
             return (System.currentTimeMillis() - s.getTimeInMillis()) / 86400000L; } catch (Exception e) { return -1; }
     }
 
-    boolean arranging;
+    static boolean arranging;
 
     View pictures() {
         JSONArray all = store.list("photos");
