@@ -32,15 +32,37 @@ final class BoardView extends View {
         sortZ();
     }
 
-    static float pinH(JSONObject img) {
+    private static final android.text.TextPaint CAP = new android.text.TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private static final HashMap<String, android.text.StaticLayout> CAPS = new HashMap<>();
+    static { CAP.setColor(0xFF3A2E26); CAP.setTextSize(13); CAP.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); }
+    static android.text.StaticLayout capLayout(String cap) {
+        android.text.StaticLayout l = CAPS.get(cap);
+        if (l == null) { l = android.text.StaticLayout.Builder.obtain(cap, 0, cap.length(), CAP, (int) PIN_W - 20).setMaxLines(4).setEllipsize(TextUtils.TruncateAt.END).build(); if (CAPS.size() > 200) CAPS.clear(); CAPS.put(cap, l); }
+        return l;
+    }
+    static float imgH(JSONObject img) {
         float w = img == null ? 3 : img.optInt("w", 3), h = img == null ? 4 : img.optInt("h", 4);
         if (w <= 0) w = 3; if (h <= 0) h = 4;
-        return Math.round((PIN_W - 14) * (h / w)) + 46;
+        return Math.round((PIN_W - 14) * (h / w));
+    }
+    /** frame: thin border below the picture when nothing is written, a thicker one with the text */
+    static float pinH(JSONObject o) {
+        String cap = o.optString("caption", "");
+        return 7 + imgH(o.optJSONObject("image")) + (cap.isEmpty() ? 7 : capLayout(cap).getHeight() + 15);
+    }
+
+    /** draws the picture cropped (zoom cz, centre fx/fy as fractions of the picture) into dst */
+    static void drawCrop(Canvas c, Paint p, Bitmap b, RectF dst, JSONObject o) {
+        float iw = dst.width(), ih = dst.height(), z = Math.max(1f, (float) o.optDouble("cz", 1));
+        float bs = Math.max(iw / b.getWidth(), ih / b.getHeight()), sw = iw / bs / z, sh = ih / bs / z;
+        float cx = Math.max(sw / 2, Math.min(b.getWidth() - sw / 2, (float) o.optDouble("fx", 0.5) * b.getWidth()));
+        float cy = Math.max(sh / 2, Math.min(b.getHeight() - sh / 2, (float) o.optDouble("fy", 0.5) * b.getHeight()));
+        c.drawBitmap(b, new Rect((int) (cx - sw / 2), (int) (cy - sh / 2), (int) (cx + sw / 2), (int) (cy + sh / 2)), dst, p);
     }
 
     static float sOf(JSONObject o) { return (float) o.optDouble("s", 1); }
     static float wOf(JSONObject o) { return o.has("deco") ? Deco.w(o.optString("deco")) : PIN_W; }
-    static float hOf(JSONObject o) { return o.has("deco") ? Deco.h(o.optString("deco")) : pinH(o.optJSONObject("image")); }
+    static float hOf(JSONObject o) { return o.has("deco") ? Deco.h(o.optString("deco")) : pinH(o); }
 
     private void sortZ() { Collections.sort(photos, (a, b) -> Double.compare(a.optDouble("z", 0), b.optDouble("z", 0))); }
 
@@ -77,7 +99,7 @@ final class BoardView extends View {
     }
 
     /** Where a new picture should land: the middle of what is on screen, slightly scattered. */
-    static float[] nextSpot(JSONObject img) { return nextSpot(PIN_W, pinH(img)); }
+    static float[] nextSpot(JSONObject o) { return nextSpot(PIN_W, pinH(o)); }
     static float[] nextSpot(float pw, float ph) {
         float j = (float) ((Math.random() - 0.5) * 60), j2 = (float) ((Math.random() - 0.5) * 60);
         if (haveView && vw > 0) return new float[]{(vw / 2 - tx) / sc - pw / 2 + j, (vh / 2 - ty) / sc - ph / 2 + j2};
@@ -104,7 +126,7 @@ final class BoardView extends View {
         if (o.has("deco")) { String ty = o.optString("deco"); float dw = Deco.w(ty), dh = Deco.h(ty); c.save(); c.rotate(r, x + dw / 2, y + dh / 2); c.scale(sOf(o), sOf(o), x + dw / 2, y + dh / 2); c.translate(x, y); if (o == dragging) c.scale(1.05f, 1.05f, dw / 2, dh / 2); Deco.draw(c, ty, dw, dh);
             if (arranging) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(Theme.accent); p.setAlpha(150); p.setPathEffect(new DashPathEffect(new float[]{5, 4}, 0)); c.drawRoundRect(-4, -4, dw + 4, dh + 4, 6, 6, p); p.setPathEffect(null); p.setAlpha(255); }
             c.restore(); return; }
-        JSONObject img = o.optJSONObject("image"); float h = pinH(img);
+        float h = pinH(o);
         c.save(); c.rotate(r, x + PIN_W / 2, y + h / 2); c.scale(sOf(o), sOf(o), x + PIN_W / 2, y + h / 2); c.translate(x, y);
         boolean drag = o == dragging;
         if (drag) c.scale(1.05f, 1.05f, PIN_W / 2, h / 2);
@@ -112,17 +134,15 @@ final class BoardView extends View {
         p.setColor(0x55000000); c.drawRoundRect(-1, 7, PIN_W + 1, h + 9, 6, 6, p);
         p.setColor(0x66000000); c.drawRoundRect(0, 2, PIN_W, h + 2, 4, 4, p);
         p.setColor(0xFFF6F0E6); c.drawRoundRect(0, 0, PIN_W, h, 4, 4, p);
-        float iw = PIN_W - 14, ih = h - 46;
+        float iw = PIN_W - 14, ih = imgH(o.optJSONObject("image"));
         RectF dst = new RectF(7, 7, 7 + iw, 7 + ih);
         p.setColor(0xFFE9E1D6); c.drawRect(dst, p);
         Bitmap b = bmp(o);
         if (b != null) {
-            float bs = Math.max(iw / b.getWidth(), ih / b.getHeight()); float sw = iw / bs, sh = ih / bs;
-            Rect src = new Rect((int) ((b.getWidth() - sw) / 2), (int) ((b.getHeight() - sh) / 2), (int) ((b.getWidth() + sw) / 2), (int) ((b.getHeight() + sh) / 2));
-            c.drawBitmap(b, src, dst, p);
+            drawCrop(c, p, b, dst, o);
         }
         String cap = o.optString("caption", "");
-        if (!cap.isEmpty()) c.drawText(TextUtils.ellipsize(cap, new android.text.TextPaint(tp), PIN_W - 14, TextUtils.TruncateAt.END).toString(), 10, 7 + ih + 21, tp);
+        if (!cap.isEmpty()) { c.save(); c.translate(10, 7 + ih + 6); capLayout(cap).draw(c); c.restore(); }
         if (arranging) {
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(Theme.accent); p.setAlpha(150);
             p.setPathEffect(new DashPathEffect(new float[]{5, 4}, 0)); c.drawRoundRect(-4, -4, PIN_W + 4, h + 4, 6, 6, p); p.setPathEffect(null); p.setAlpha(255);

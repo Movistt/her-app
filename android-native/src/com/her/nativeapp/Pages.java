@@ -277,28 +277,22 @@ final class Pages {
     private void addDeco(String type) {
         JSONObject p = new JSONObject(); put(p, "id", java.util.UUID.randomUUID().toString()); put(p, "deco", type); put(p, "createdAt", System.currentTimeMillis());
         float[] sp = BoardView.nextSpot(Deco.w(type), Deco.h(type)); put(p, "x", Math.round(sp[0])); put(p, "y", Math.round(sp[1])); put(p, "r", 0); put(p, "z", System.currentTimeMillis());
-        store.ensure("photos").put(p); store.save(); if (onChanged != null) onChanged.run();
+        store.ensure("photos").put(p); store.save(); arranging = true; if (onChanged != null) onChanged.run();
     }
 
     private void addPicture(android.net.Uri u) {
         pool.execute(() -> {
             try (java.io.InputStream in = a.getContentResolver().openInputStream(u)) { JSONObject im = store.addImage(in);
-                ui.post(() -> form("New picture", new String[]{"Caption"}, null, null, r -> {
-                    JSONObject p = new JSONObject(); put(p, "id", java.util.UUID.randomUUID().toString()); put(p, "image", im); put(p, "caption", r[0]); put(p, "createdAt", System.currentTimeMillis());
-                    float[] sp = BoardView.nextSpot(im); put(p, "x", Math.round(sp[0])); put(p, "y", Math.round(sp[1])); put(p, "r", Math.round((Math.random() * 6 - 3) * 10) / 10.0); put(p, "z", System.currentTimeMillis());
-                    store.ensure("photos").put(p); }, null)); }
+                ui.post(() -> {
+                    JSONObject p = new JSONObject(); put(p, "id", java.util.UUID.randomUUID().toString()); put(p, "image", im); put(p, "caption", ""); put(p, "createdAt", System.currentTimeMillis());
+                    PinEditor.show(a, store, p, true, () -> {
+                        float[] sp = BoardView.nextSpot(p); put(p, "x", Math.round(sp[0])); put(p, "y", Math.round(sp[1])); put(p, "r", Math.round((Math.random() * 6 - 3) * 10) / 10.0); put(p, "z", System.currentTimeMillis());
+                        store.ensure("photos").put(p); store.save(); arranging = true; if (onChanged != null) onChanged.run(); }, null); }); }
             catch (Exception e) { ui.post(() -> Sheet.toast(a, "Couldn't load picture")); } });
     }
 
     private void photoCard(JSONObject o) {
-        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
-        ImageView iv = rounded(14); box.addView(iv, new LinearLayout.LayoutParams(-1, dp(300)));
-        image(iv, o.optJSONObject("image"), 1200);
-        EditText cap = Sheet.field(a, "Caption", o.optString("caption", ""), false);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(12); box.addView(cap, lp);
-        Sheet.open(a, "Picture", box,
-            new Sheet.Action("Delete", 2, () -> Sheet.confirm(a, "This can't be undone.", "Delete", () -> { store.remove("photos", o); store.save(); if (onChanged != null) onChanged.run(); })),
-            new Sheet.Action("Save", 1, () -> { put(o, "caption", cap.getText().toString().trim()); store.save(); if (onChanged != null) onChanged.run(); }));
+        PinEditor.show(a, store, o, false, () -> { store.save(); if (onChanged != null) onChanged.run(); }, () -> { store.remove("photos", o); store.save(); if (onChanged != null) onChanged.run(); });
     }
 
     View letters() {
