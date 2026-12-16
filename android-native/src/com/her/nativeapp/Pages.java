@@ -228,6 +228,10 @@ final class Pages {
 
     void openSettings() { SettingsPanel.show(a, this); }
     private void settingsMenu() { openSettings(); }
+    String[] profileValues() { JSONObject pr = store.profileObj(); return new String[]{pr.optString("name", ""), pr.optString("nickname", ""), pr.optString("startDate", ""), pr.optString("anniversary", "")}; }
+    void saveProfile(String[] r) { JSONObject pr = store.profileObj(); put(pr, "name", r[0]); put(pr, "nickname", r[1]); put(pr, "startDate", r[2]); put(pr, "anniversary", r[3]); store.save(); }
+    String wishCode() { return settings().optString("wishCode", ""); }
+    void saveWishCode(String n) { put(settings(), "wishCode", n); store.save(); unlocked = false; }
     boolean hasCode() { return !settings().optString("wishCode", "").isEmpty(); }
 
     void checkUpdate() {
