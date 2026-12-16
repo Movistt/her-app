@@ -10,6 +10,20 @@ import java.net.URL;
 
 /** Checks the published version.json, downloads the new APK and hands it to the system installer. */
 final class Updater {
+    static boolean pending;
+
+    /** after the user allowed installs from this app, start the already downloaded update */
+    static void resume(Activity a) {
+        if (!pending || !a.getPackageManager().canRequestPackageInstalls() || !new File(a.getCacheDir(), "update.apk").exists()) return;
+        pending = false; install(a);
+    }
+
+    private static void install(Activity a) {
+        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.her.nativeapp.apk/update.apk"), "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        a.startActivity(i);
+    }
+
     static final String BASE = "https://movistt.github.io/her-app/native/";
     interface Result { void done(String status, String detail); }
 
@@ -32,13 +46,11 @@ final class Updater {
                     try (FileOutputStream o = new FileOutputStream(new File(a.getCacheDir(), "update.apk"))) { o.write(apk); }
                     dt = v.optString("name", "");
                     if (!a.getPackageManager().canRequestPackageInstalls()) {
-                        st = "needperm";
+                        st = "needperm"; pending = true;
                         a.runOnUiThread(() -> a.startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + a.getPackageName()))));
                     } else {
                         st = "installing";
-                        Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.her.nativeapp.apk/update.apk"), "application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-                        a.runOnUiThread(() -> a.startActivity(i));
+                        a.runOnUiThread(() -> install(a));
                     }
                 }
             } catch (Exception e) { st = "error"; dt = String.valueOf(e.getMessage()); }

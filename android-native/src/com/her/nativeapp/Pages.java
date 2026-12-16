@@ -200,7 +200,7 @@ final class Pages {
 
     private void settingsMenu() {
         Sheet.list(a, "Settings", new String[]{"Check for updates  ·  Version " + Updater.versionName(a), "Restore from backup", "Back up all data", "Edit profile"}, i -> {
-            if (i == 0) { Sheet.toast(a, "Checking …"); Updater.check(a, (s, dt) -> Sheet.toast(a, s.equals("same") ? "You already have the latest version" : s.equals("installing") ? "Update " + dt + " downloaded" : s.equals("needperm") ? "Allow installing from HER, then tap again" : "Update not possible – internet? (" + dt + ")")); }
+            if (i == 0) { Sheet.toast(a, "Checking …"); Updater.check(a, (s, dt) -> Sheet.toast(a, s.equals("same") ? "You already have the latest version" : s.equals("installing") ? "Update " + dt + " downloaded" : s.equals("needperm") ? "Allow installing from HER and go back: the update starts by itself" : "Update not possible – internet? (" + dt + ")")); }
             else if (i == 1) { if (onImport != null) onImport.run(); }
             else if (i == 2) { if (onExport != null) onExport.run(); }
             else profileForm();

@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
     }
     private boolean intro = true;
 
+    @Override protected void onResume() { super.onResume(); Updater.resume(this); }
+
     @Override protected void onStop() { super.onStop(); if (pages != null) pages.lock(); }
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) { if (req == Gallery.REQ) Gallery.permissionResult(); }
