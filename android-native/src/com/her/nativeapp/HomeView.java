@@ -45,9 +45,12 @@ final class HomeView extends FrameLayout {
     void startIntro(Runnable lastStep) {
         intro = System.nanoTime(); introEnd = lastStep; iv.clear();
         List<View> l = new java.util.ArrayList<>(); flyers(l); iv.addAll(l);
-        for (View v : iv) v.setAlpha(0f);
+        for (View v : iv) fade(v, 0f);
         invalidate();
     }
+
+    /** the slot holds the ribbon that hangs below its bounds, so fade its children (a fading layer would crop it) */
+    private void fade(View v, float a) { if (v == slot && v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).setAlpha(a); } else v.setAlpha(a); }
 
     private static float ease(float k) { k = Math.max(0, Math.min(1, k)); return 1f - (1f - k) * (1f - k) * (1f - k); }
 
@@ -58,10 +61,10 @@ final class HomeView extends FrameLayout {
             View v = iv.get(i);
             float start = v == slot ? 1.7f : v instanceof android.widget.LinearLayout ? 2.9f + 0.15f * Math.max(0, i - 1) : 2.5f;
             float k = ease((T - start) / 0.6f);
-            v.setAlpha(k);
+            fade(v, k);
             if (v != slot && start >= 2.9f) v.setTranslationY((1 - k) * 14 * d);
         }
-        if (T > 4.3f) { intro = 0; for (View v : iv) { v.setAlpha(1f); if (v != slot) v.setTranslationY(0); } if (introEnd != null) { Runnable r = introEnd; introEnd = null; r.run(); } }
+        if (T > 4.3f) { intro = 0; for (View v : iv) { fade(v, 1f); if (v != slot) v.setTranslationY(0); } if (introEnd != null) { Runnable r = introEnd; introEnd = null; r.run(); } }
     }
 
     private void drawHeart(Canvas cv, float T, float cxPx, float cyPx) {
