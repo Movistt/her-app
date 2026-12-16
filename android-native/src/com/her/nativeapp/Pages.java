@@ -118,18 +118,38 @@ final class Pages {
         FrameLayout slot = new FrameLayout(a); slot.setClipChildren(false);
         col.addView(slot, new LinearLayout.LayoutParams(dp(196), dp(196)));
         FrameLayout photo = new FrameLayout(a);
-        ImageView iv = rounded(58); iv.setBackground(card(Theme.dark ? 0x29E8735F : 0x21E5705E, 58));
+        final JSONObject ph = p.optJSONObject("photo");
+        ImageView iv = new ImageView(a) {
+            @Override public void setImageBitmap(Bitmap bm) {
+                super.setImageBitmap(bm);
+                if (bm == null || ph == null) return;
+                float vw = dp(116), z = Math.max(1f, (float) ph.optDouble("cz", 1)), bs = Math.max(vw / bm.getWidth(), vw / bm.getHeight()) * z;
+                float cx = (float) ph.optDouble("fx", .5) * bm.getWidth(), cy = (float) ph.optDouble("fy", .5) * bm.getHeight();
+                float hw = vw / 2 / bs, mx = Math.max(hw, Math.min(bm.getWidth() - hw, cx)), my = Math.max(hw, Math.min(bm.getHeight() - hw, cy));
+                android.graphics.Matrix m = new android.graphics.Matrix(); m.postScale(bs, bs); m.postTranslate(vw / 2 - mx * bs, vw / 2 - my * bs); setImageMatrix(m);
+            }
+        };
+        iv.setScaleType(ImageView.ScaleType.MATRIX); iv.setBackgroundColor(Theme.surface2);
+        iv.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View vv, Outline o) { o.setRoundRect(0, 0, vv.getWidth(), vv.getHeight(), dp(58)); } });
+        iv.setClipToOutline(true);
+        iv.setBackground(card(Theme.dark ? 0x29E8735F : 0x21E5705E, 58));
         photo.addView(iv, new FrameLayout.LayoutParams(-1, -1));
-        JSONObject ph = p.optJSONObject("photo");
-        if (ph != null) image(iv, ph, dp(240));
+        if (ph != null) image(iv, ph, dp(480));
         else { TextView ini = text(name.isEmpty() ? "♡" : name.substring(0, 1).toUpperCase(), 40, Theme.dark ? 0xFFF08B79 : 0xFFD4604E, true); ini.setGravity(Gravity.CENTER); photo.addView(ini, new FrameLayout.LayoutParams(-1, -1)); }
         GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setStroke(dp(4), Theme.bg); ring.setColor(0); photo.setForeground(ring);
         photo.setElevation(dp(6)); photo.setClipToOutline(false);
         photo.setOutlineProvider(new ViewOutlineProvider() { @Override public void getOutline(View vv, Outline o) { o.setOval(0, 0, vv.getWidth(), vv.getHeight()); } });
         slot.addView(photo, new FrameLayout.LayoutParams(dp(116), dp(116), Gravity.CENTER));
-        photo.setOnClickListener(v -> { if (picker != null) picker.pick(u -> pool.execute(() -> {
-            try (java.io.InputStream in = a.getContentResolver().openInputStream(u)) { JSONObject im = store.addImage(in); ui.post(() -> { put(store.profileObj(), "photo", im); store.save(); if (onChanged != null) onChanged.run(); }); }
-            catch (Exception e) { ui.post(() -> Sheet.toast(a, "Couldn't load picture")); } })); });
+        final Runnable choose = () -> { if (picker != null) picker.pick(u -> pool.execute(() -> {
+            try (java.io.InputStream in = a.getContentResolver().openInputStream(u)) { JSONObject im = store.addImage(in); ui.post(() -> { put(store.profileObj(), "photo", im); store.save(); if (onChanged != null) onChanged.run();
+                AvatarEditor.show(a, store, im, () -> { store.save(); if (onChanged != null) onChanged.run(); }); }); }
+            catch (Exception e) { ui.post(() -> Sheet.toast(a, "Couldn't load picture")); } })); };
+        photo.setOnClickListener(v -> {
+            if (ph == null) { choose.run(); return; }
+            Sheet.list(a, "Picture", new String[]{"Choose the crop", "Choose a new picture"}, i -> {
+                if (i == 0) AvatarEditor.show(a, store, ph, () -> { store.save(); if (onChanged != null) onChanged.run(); }); else choose.run();
+            });
+        });
 
         // ribbon "Since …" hanging off the bottom of the wreath
         TextView rib = new TextView(a); rib.setTextSize(13); rib.setTextColor(Theme.text2); rib.setPadding(dp(14), dp(7), dp(14), dp(7)); rib.setSingleLine(true);
