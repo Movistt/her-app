@@ -153,9 +153,9 @@ final class BoardView extends View {
     // ---- touch ----
     private JSONObject dragging; private float sx, sy, stx, sty, ox, oy; private boolean moved, pinching; private JSONObject down;
     private float pd, pmx, pmy, ps, ptx, pty; private boolean multi;
-    private JSONObject tItem; private float tAng, tDist, tR, tS;
+    private JSONObject tItem; private float tAng, tDist, tR, tS, tMx, tMy, tOx, tOy, lastA, accA;
     private static float ang(MotionEvent e) { return (float) Math.toDegrees(Math.atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0))); }
-    private void endItem() { if (tItem == null) return; JSONObject o = tItem; tItem = null; try { o.put("r", Math.round(o.optDouble("r") * 10) / 10.0); o.put("s", Math.round(o.optDouble("s", 1) * 100) / 100.0); o.put("z", System.currentTimeMillis()); } catch (Exception ignored) {} sortZ(); if (listener != null) listener.onMoved(o); invalidate(); }
+    private void endItem() { if (tItem == null) return; JSONObject o = tItem; tItem = null; try { o.put("r", Math.round(o.optDouble("r") * 10) / 10.0); o.put("x", Math.round(o.optDouble("x"))); o.put("y", Math.round(o.optDouble("y"))); o.put("s", Math.round(o.optDouble("s", 1) * 100) / 100.0); o.put("z", System.currentTimeMillis()); } catch (Exception ignored) {} sortZ(); if (listener != null) listener.onMoved(o); invalidate(); }
 
     private JSONObject hit(float px, float py) {
         float wx = (px - tx) / sc, wy = (py - ty) / sc;
@@ -174,12 +174,12 @@ final class BoardView extends View {
                 if (e.getPointerCount() == 2) {
                     if (dragging != null) { try { dragging.put("x", ox); dragging.put("y", oy); } catch (Exception ignored) {} dragging = null; }
                     getParent().requestDisallowInterceptTouchEvent(true); multi = true; moved = true;
-                    if (arranging && down != null && !down.optBoolean("demo")) { tItem = down; tAng = ang(e); tDist = dist(e); tR = (float) down.optDouble("r", 0); tS = sOf(down); return true; }
+                    if (arranging && down != null && !down.optBoolean("demo")) { tItem = down; tAng = ang(e); lastA = tAng; accA = 0; tDist = Math.max(dist(e), 1f); tR = (float) down.optDouble("r", 0); tS = sOf(down); tMx = (e.getX(0) + e.getX(1)) / 2; tMy = (e.getY(0) + e.getY(1)) / 2; tOx = (float) down.optDouble("x"); tOy = (float) down.optDouble("y"); return true; }
                     pinching = true; pd = dist(e); pmx = (e.getX(0) + e.getX(1)) / 2; pmy = (e.getY(0) + e.getY(1)) / 2; ps = sc; ptx = tx; pty = ty;
                 }
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (tItem != null && e.getPointerCount() >= 2) { try { tItem.put("r", tR + ang(e) - tAng); tItem.put("s", Math.max(0.3f, Math.min(4f, tS * dist(e) / tDist))); } catch (Exception ignored) {} invalidate(); return true; }
+                if (tItem != null && e.getPointerCount() >= 2) { float an = ang(e), dl = an - lastA; while (dl > 180) dl -= 360; while (dl < -180) dl += 360; accA += dl; lastA = an; float mx = (e.getX(0) + e.getX(1)) / 2, my = (e.getY(0) + e.getY(1)) / 2; try { tItem.put("r", tR + accA); tItem.put("s", Math.max(0.3f, Math.min(4f, tS * dist(e) / tDist))); tItem.put("x", tOx + (mx - tMx) / sc); tItem.put("y", tOy + (my - tMy) / sc); } catch (Exception ignored) {} invalidate(); return true; }
                 if (pinching && e.getPointerCount() >= 2) {
                     float s = Math.max(MIN_S * d, Math.min(MAX_S * d, ps * dist(e) / pd));
                     float mx = (e.getX(0) + e.getX(1)) / 2, my = (e.getY(0) + e.getY(1)) / 2;
