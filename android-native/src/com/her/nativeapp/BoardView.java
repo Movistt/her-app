@@ -38,6 +38,7 @@ final class BoardView extends View {
         return Math.round((PIN_W - 14) * (h / w)) + 46;
     }
 
+    static float sOf(JSONObject o) { return (float) o.optDouble("s", 1); }
     static float wOf(JSONObject o) { return o.has("deco") ? Deco.w(o.optString("deco")) : PIN_W; }
     static float hOf(JSONObject o) { return o.has("deco") ? Deco.h(o.optString("deco")) : pinH(o.optJSONObject("image")); }
 
@@ -100,11 +101,11 @@ final class BoardView extends View {
 
     private void drawPin(Canvas c, JSONObject o) {
         float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"), r = (float) o.optDouble("r", 0);
-        if (o.has("deco")) { String ty = o.optString("deco"); float dw = Deco.w(ty), dh = Deco.h(ty); c.save(); c.rotate(r, x + dw / 2, y + dh / 2); c.translate(x, y); if (o == dragging) c.scale(1.05f, 1.05f, dw / 2, dh / 2); Deco.draw(c, ty, dw, dh);
+        if (o.has("deco")) { String ty = o.optString("deco"); float dw = Deco.w(ty), dh = Deco.h(ty); c.save(); c.rotate(r, x + dw / 2, y + dh / 2); c.scale(sOf(o), sOf(o), x + dw / 2, y + dh / 2); c.translate(x, y); if (o == dragging) c.scale(1.05f, 1.05f, dw / 2, dh / 2); Deco.draw(c, ty, dw, dh);
             if (arranging) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(Theme.accent); p.setAlpha(150); p.setPathEffect(new DashPathEffect(new float[]{5, 4}, 0)); c.drawRoundRect(-4, -4, dw + 4, dh + 4, 6, 6, p); p.setPathEffect(null); p.setAlpha(255); }
             c.restore(); return; }
         JSONObject img = o.optJSONObject("image"); float h = pinH(img);
-        c.save(); c.rotate(r, x + PIN_W / 2, y + h / 2); c.translate(x, y);
+        c.save(); c.rotate(r, x + PIN_W / 2, y + h / 2); c.scale(sOf(o), sOf(o), x + PIN_W / 2, y + h / 2); c.translate(x, y);
         boolean drag = o == dragging;
         if (drag) c.scale(1.05f, 1.05f, PIN_W / 2, h / 2);
         p.setStyle(Paint.Style.FILL);
@@ -132,10 +133,13 @@ final class BoardView extends View {
     // ---- touch ----
     private JSONObject dragging; private float sx, sy, stx, sty, ox, oy; private boolean moved, pinching; private JSONObject down;
     private float pd, pmx, pmy, ps, ptx, pty; private boolean multi;
+    private JSONObject tItem; private float tAng, tDist, tR, tS;
+    private static float ang(MotionEvent e) { return (float) Math.toDegrees(Math.atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0))); }
+    private void endItem() { if (tItem == null) return; JSONObject o = tItem; tItem = null; try { o.put("r", Math.round(o.optDouble("r") * 10) / 10.0); o.put("s", Math.round(o.optDouble("s", 1) * 100) / 100.0); o.put("z", System.currentTimeMillis()); } catch (Exception ignored) {} sortZ(); if (listener != null) listener.onMoved(o); invalidate(); }
 
     private JSONObject hit(float px, float py) {
         float wx = (px - tx) / sc, wy = (py - ty) / sc;
-        for (int i = photos.size() - 1; i >= 0; i--) { JSONObject o = photos.get(i); float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"); if (wx >= x && wx <= x + wOf(o) && wy >= y && wy <= y + hOf(o)) return o; }
+        for (int i = photos.size() - 1; i >= 0; i--) { JSONObject o = photos.get(i); float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"); float w = wOf(o) * sOf(o), h = hOf(o) * sOf(o), cx = x + wOf(o) / 2, cy = y + hOf(o) / 2; if (Math.abs(wx - cx) <= w / 2 && Math.abs(wy - cy) <= h / 2) return o; }
         return null;
     }
 
@@ -149,17 +153,20 @@ final class BoardView extends View {
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (e.getPointerCount() == 2) {
                     if (dragging != null) { try { dragging.put("x", ox); dragging.put("y", oy); } catch (Exception ignored) {} dragging = null; }
-                    getParent().requestDisallowInterceptTouchEvent(true); multi = true; pinching = true; moved = true; pd = dist(e); pmx = (e.getX(0) + e.getX(1)) / 2; pmy = (e.getY(0) + e.getY(1)) / 2; ps = sc; ptx = tx; pty = ty;
+                    getParent().requestDisallowInterceptTouchEvent(true); multi = true; moved = true;
+                    if (arranging && down != null && !down.optBoolean("demo")) { tItem = down; tAng = ang(e); tDist = dist(e); tR = (float) down.optDouble("r", 0); tS = sOf(down); return true; }
+                    pinching = true; pd = dist(e); pmx = (e.getX(0) + e.getX(1)) / 2; pmy = (e.getY(0) + e.getY(1)) / 2; ps = sc; ptx = tx; pty = ty;
                 }
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (tItem != null && e.getPointerCount() >= 2) { try { tItem.put("r", tR + ang(e) - tAng); tItem.put("s", Math.max(0.3f, Math.min(4f, tS * dist(e) / tDist))); } catch (Exception ignored) {} invalidate(); return true; }
                 if (pinching && e.getPointerCount() >= 2) {
                     float s = Math.max(MIN_S * d, Math.min(MAX_S * d, ps * dist(e) / pd));
                     float mx = (e.getX(0) + e.getX(1)) / 2, my = (e.getY(0) + e.getY(1)) / 2;
                     float bx = (pmx - ptx) / ps, by = (pmy - pty) / ps;
                     sc = s; tx = mx - bx * s; ty = my - by * s; haveView = true; invalidate(); return true;
                 }
-                if (pinching || multi) return true;
+                if (pinching || multi || tItem != null) return true;
                 float dx = e.getX() - sx, dy = e.getY() - sy;
                 if (!moved && Math.hypot(dx, dy) > 8 * d) moved = true;
                 if (!moved) return true;
@@ -167,9 +174,11 @@ final class BoardView extends View {
                 else return true; // one finger never pans: it swipes between pages
                 invalidate(); return true;
             case MotionEvent.ACTION_POINTER_UP:
+                if (tItem != null) { endItem(); down = null; moved = true; return true; }
                 if (pinching && e.getPointerCount() == 2) { pinching = false; int k = e.getActionIndex() == 0 ? 1 : 0; sx = e.getX(k); sy = e.getY(k); stx = tx; sty = ty; moved = true; down = null; }
                 return true;
             case MotionEvent.ACTION_UP:
+                if (tItem != null) endItem();
                 if (dragging != null) {
                     JSONObject o = dragging; dragging = null;
                     if (moved) { try { o.put("x", Math.round(o.optDouble("x"))); o.put("y", Math.round(o.optDouble("y"))); o.put("z", System.currentTimeMillis()); } catch (Exception ignored) {} sortZ(); if (listener != null) listener.onMoved(o); }
