@@ -232,10 +232,10 @@ final class Pages {
     View pictures() {
         JSONArray all = store.list("photos");
         java.util.List<JSONObject> ph = new java.util.ArrayList<>();
-        float maxY = 0; for (int i = 0; i < all.length(); i++) { JSONObject o = all.optJSONObject(i); if (o != null && o.has("x")) maxY = Math.max(maxY, (float) o.optDouble("y") + BoardView.pinH(o.optJSONObject("image"))); }
+        float maxY = 0; for (int i = 0; i < all.length(); i++) { JSONObject o = all.optJSONObject(i); if (o != null && o.has("x")) maxY = Math.max(maxY, (float) o.optDouble("y") + BoardView.hOf(o)); }
         float[] colY = {maxY + 40, maxY + 70}; int col = 0; boolean placed = false;
         for (int i = 0; i < all.length(); i++) { JSONObject o = all.optJSONObject(i); if (o == null) continue;
-            if (!o.has("x")) { put(o, "x", 30 + col * 200); put(o, "y", Math.round(colY[col])); put(o, "r", Math.round((Math.random() * 6 - 3) * 10) / 10.0); put(o, "z", o.optLong("createdAt", 0)); colY[col] += BoardView.pinH(o.optJSONObject("image")) + 40; col = 1 - col; placed = true; }
+            if (!o.has("x")) { put(o, "x", 30 + col * 200); put(o, "y", Math.round(colY[col])); put(o, "r", Math.round((Math.random() * 6 - 3) * 10) / 10.0); put(o, "z", o.optLong("createdAt", 0)); colY[col] += BoardView.hOf(o) + 40; col = 1 - col; placed = true; }
             ph.add(o); }
         if (placed) store.save();
         boolean demo = all.length() == 0;
@@ -244,7 +244,7 @@ final class Pages {
         BoardView bv = new BoardView(a, store, ph); bv.topInset = dp(70); bv.bottomInset = dp(92); bv.arranging = arranging && !demo;
         fl.addView(bv, new FrameLayout.LayoutParams(-1, -1));
         bv.listener = new BoardView.Listener() {
-            @Override public void onTap(JSONObject o) { if (o.optBoolean("demo")) Sheet.toast(a, "Example 2014 add your own with +"); else photoCard(o); }
+            @Override public void onTap(JSONObject o) { if (o.optBoolean("demo")) Sheet.toast(a, "Example 2014 add your own with +"); else if (o.has("deco")) Sheet.confirm(a, "Remove this decoration?", "Remove", () -> { store.remove("photos", o); store.save(); if (onChanged != null) onChanged.run(); }); else photoCard(o); }
             @Override public void onMoved(JSONObject o) { store.save(); }
         };
         TextView title = text("Pictures", 34, 0xFFF3EBE3, true); title.setPadding(dp(20), dp(18), 0, 0);
@@ -255,7 +255,7 @@ final class Pages {
         arr.setOnClickListener(v -> { arranging = !arranging; bv.arranging = arranging; arr.setText(arranging ? "Done" : "Arrange"); arr.setTextColor(arranging ? Theme.onAccent : 0xFFF3EBE3); arr.setBackground(card(arranging ? Theme.accent : 0x33FFFFFF, 20)); bv.invalidate(); });
         if (!demo) bar.addView(arr);
         TextView add = text("+", 26, Theme.onAccent, true); add.setGravity(Gravity.CENTER); add.setBackground(card(Theme.accent, 20));
-        add.setOnClickListener(v -> addPicture());
+        add.setOnClickListener(v -> Gallery.show(a, true, this::addPicture, this::addDeco));
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(dp(40), dp(40)); al.leftMargin = dp(10); bar.addView(add, al);
         FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END); bl.topMargin = dp(18); bl.rightMargin = dp(20);
         fl.addView(bar, bl);
@@ -274,15 +274,20 @@ final class Pages {
         return fl;
     }
 
-    private void addPicture() {
-        if (picker == null) return;
-        picker.pick(u -> pool.execute(() -> {
+    private void addDeco(String type) {
+        JSONObject p = new JSONObject(); put(p, "id", java.util.UUID.randomUUID().toString()); put(p, "deco", type); put(p, "createdAt", System.currentTimeMillis());
+        float[] sp = BoardView.nextSpot(Deco.w(type), Deco.h(type)); put(p, "x", Math.round(sp[0])); put(p, "y", Math.round(sp[1])); put(p, "r", 0); put(p, "z", System.currentTimeMillis());
+        store.ensure("photos").put(p); store.save(); if (onChanged != null) onChanged.run();
+    }
+
+    private void addPicture(android.net.Uri u) {
+        pool.execute(() -> {
             try (java.io.InputStream in = a.getContentResolver().openInputStream(u)) { JSONObject im = store.addImage(in);
                 ui.post(() -> form("New picture", new String[]{"Caption"}, null, null, r -> {
                     JSONObject p = new JSONObject(); put(p, "id", java.util.UUID.randomUUID().toString()); put(p, "image", im); put(p, "caption", r[0]); put(p, "createdAt", System.currentTimeMillis());
                     float[] sp = BoardView.nextSpot(im); put(p, "x", Math.round(sp[0])); put(p, "y", Math.round(sp[1])); put(p, "r", Math.round((Math.random() * 6 - 3) * 10) / 10.0); put(p, "z", System.currentTimeMillis());
                     store.ensure("photos").put(p); }, null)); }
-            catch (Exception e) { ui.post(() -> Sheet.toast(a, "Couldn't load picture")); } }));
+            catch (Exception e) { ui.post(() -> Sheet.toast(a, "Couldn't load picture")); } });
     }
 
     private void photoCard(JSONObject o) {

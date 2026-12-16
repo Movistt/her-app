@@ -38,6 +38,9 @@ final class BoardView extends View {
         return Math.round((PIN_W - 14) * (h / w)) + 46;
     }
 
+    static float wOf(JSONObject o) { return o.has("deco") ? Deco.w(o.optString("deco")) : PIN_W; }
+    static float hOf(JSONObject o) { return o.has("deco") ? Deco.h(o.optString("deco")) : pinH(o.optJSONObject("image")); }
+
     private void sortZ() { Collections.sort(photos, (a, b) -> Double.compare(a.optDouble("z", 0), b.optDouble("z", 0))); }
 
     private Bitmap bmp(JSONObject o) {
@@ -59,7 +62,7 @@ final class BoardView extends View {
     void fit() {
         if (photos.isEmpty() || getWidth() == 0) return;
         float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
-        for (JSONObject o : photos) { float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + PIN_W); y1 = Math.max(y1, y + pinH(o.optJSONObject("image"))); }
+        for (JSONObject o : photos) { float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + wOf(o)); y1 = Math.max(y1, y + hOf(o)); }
         float w = getWidth(), h = getHeight() - topInset - bottomInset, pad = 28 * d;
         sc = Math.max(MIN_S, Math.min(MAX_S, Math.min(Math.min((w - pad * 2) / Math.max(1, x1 - x0), (h - pad * 2) / Math.max(1, y1 - y0)), 1.2f * d)));
         tx = (w - (x1 - x0) * sc) / 2 - x0 * sc; ty = topInset + (h - (y1 - y0) * sc) / 2 - y0 * sc; haveView = true;
@@ -73,9 +76,10 @@ final class BoardView extends View {
     }
 
     /** Where a new picture should land: the middle of what is on screen, slightly scattered. */
-    static float[] nextSpot(JSONObject img) {
+    static float[] nextSpot(JSONObject img) { return nextSpot(PIN_W, pinH(img)); }
+    static float[] nextSpot(float pw, float ph) {
         float j = (float) ((Math.random() - 0.5) * 60), j2 = (float) ((Math.random() - 0.5) * 60);
-        if (haveView && vw > 0) return new float[]{(vw / 2 - tx) / sc - PIN_W / 2 + j, (vh / 2 - ty) / sc - pinH(img) / 2 + j2};
+        if (haveView && vw > 0) return new float[]{(vw / 2 - tx) / sc - pw / 2 + j, (vh / 2 - ty) / sc - ph / 2 + j2};
         return new float[]{40 + j, 40 + j2};
     }
 
@@ -96,6 +100,9 @@ final class BoardView extends View {
 
     private void drawPin(Canvas c, JSONObject o) {
         float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"), r = (float) o.optDouble("r", 0);
+        if (o.has("deco")) { String ty = o.optString("deco"); float dw = Deco.w(ty), dh = Deco.h(ty); c.save(); c.rotate(r, x + dw / 2, y + dh / 2); c.translate(x, y); if (o == dragging) c.scale(1.05f, 1.05f, dw / 2, dh / 2); Deco.draw(c, ty, dw, dh);
+            if (arranging) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setColor(Theme.accent); p.setAlpha(150); p.setPathEffect(new DashPathEffect(new float[]{5, 4}, 0)); c.drawRoundRect(-4, -4, dw + 4, dh + 4, 6, 6, p); p.setPathEffect(null); p.setAlpha(255); }
+            c.restore(); return; }
         JSONObject img = o.optJSONObject("image"); float h = pinH(img);
         c.save(); c.rotate(r, x + PIN_W / 2, y + h / 2); c.translate(x, y);
         boolean drag = o == dragging;
@@ -128,7 +135,7 @@ final class BoardView extends View {
 
     private JSONObject hit(float px, float py) {
         float wx = (px - tx) / sc, wy = (py - ty) / sc;
-        for (int i = photos.size() - 1; i >= 0; i--) { JSONObject o = photos.get(i); float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"); if (wx >= x && wx <= x + PIN_W && wy >= y && wy <= y + pinH(o.optJSONObject("image"))) return o; }
+        for (int i = photos.size() - 1; i >= 0; i--) { JSONObject o = photos.get(i); float x = (float) o.optDouble("x"), y = (float) o.optDouble("y"); if (wx >= x && wx <= x + wOf(o) && wy >= y && wy <= y + hOf(o)) return o; }
         return null;
     }
 

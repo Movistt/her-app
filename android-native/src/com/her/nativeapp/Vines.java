@@ -66,6 +66,12 @@ final class Vines {
         return v;
     }
 
+    static Vines swag(float W, float H) {
+        Vines v = new Vines(); Path p = new Path(); p.moveTo(4, 6); p.quadTo(W / 2, H * 1.7f, W - 4, 6);
+        v.at(0, 1); v.branch(p, 17, 1, F(0.14f, 1.1f, 0.3f, 0.85f, 0.5f, 1.3f, 0.7f, 0.85f, 0.86f, 1.1f), new float[]{0.22f, 0.4f, 0.6f, 0.78f, 0.96f}, 3, 6);
+        return v;
+    }
+
     static Vines wreath(float size) {
         Vines v = new Vines();
         float c = size / 2, R = c - 12;
