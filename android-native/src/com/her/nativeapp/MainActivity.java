@@ -38,12 +38,20 @@ public class MainActivity extends Activity {
         root.addView(tabs, lp);
         tabs.setElevation(10 * d);
         pager.listener = new Pager.Listener() {
-            @Override public void onPos(float p) { tabs.setPos(p); if (pages.homeView != null) pages.homeView.pagerPos(p); }
+            @Override public void onPos(float p) { tabs.setPos(p); }
             @Override public void onSettled(int i) { if (i != 4) pages.lock(); }
         };
         setContentView(root);
-        pager.post(() -> { pager.jump(start); tabs.setPos(start); });
+        pager.post(() -> {
+            pager.jump(start); tabs.setPos(start);
+            if (intro && start == 0 && pages.homeView != null) {
+                intro = false;
+                tabs.setAlpha(0f); tabs.setTranslationY(70 * d);
+                pages.homeView.startIntro(() -> tabs.animate().alpha(1f).translationY(0).setDuration(700).setInterpolator(new android.view.animation.OvershootInterpolator(1.2f)).start());
+            }
+        });
     }
+    private boolean intro = true;
 
     @Override protected void onStop() { super.onStop(); if (pages != null) pages.lock(); }
 
