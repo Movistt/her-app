@@ -20,6 +20,7 @@ public class MainActivity extends Activity {
         if (!Theme.dark) w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         store = new Store(this);
         build(0);
+        if (Welcome.needed(this)) Welcome.show(this);
     }
 
     private void build(int start) {
@@ -63,7 +64,7 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int req, String[] p, int[] r) { if (req == Gallery.REQ) Gallery.permissionResult(); }
 
-    @Override public void onBackPressed() { if (Sheet.dismissCurrent() || PinEditor.dismiss() || AvatarEditor.dismiss() || Gallery.dismiss()) return; if (pager != null && pager.index() == 3 && pages.aboutBack()) return; super.onBackPressed(); }
+    @Override public void onBackPressed() { if (Welcome.back()) return; if (Sheet.dismissCurrent() || PinEditor.dismiss() || AvatarEditor.dismiss() || Gallery.dismiss()) return; if (pager != null && pager.index() == 3 && pages.aboutBack()) return; super.onBackPressed(); }
 
     private void saveBackup() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/json"); i.putExtra(Intent.EXTRA_TITLE, "HER-backup.json");
