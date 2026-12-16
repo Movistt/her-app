@@ -213,8 +213,13 @@ final class Pages {
         View gear = new View(a) {
             final Paint pt = new Paint(Paint.ANTI_ALIAS_FLAG);
             @Override protected void onDraw(Canvas c) { float cx = getWidth() / 2f, cy = getHeight() / 2f, r = dp(9); pt.setColor(Theme.text2); pt.setStyle(Paint.Style.STROKE); pt.setStrokeWidth(dp(1.8f)); pt.setStrokeCap(Paint.Cap.ROUND);
-                c.drawCircle(cx, cy, r * 0.62f, pt); c.drawCircle(cx, cy, r * 0.28f, pt);
-                for (int i = 0; i < 8; i++) { c.save(); c.rotate(i * 45, cx, cy); c.drawLine(cx, cy - r * 0.78f, cx, cy - r * 1.12f, pt); c.restore(); } }
+                pt.setStrokeJoin(Paint.Join.ROUND);
+                float ro = r * 1.2f, ri = r * 0.88f; Path g = new Path();
+                for (int i = 0; i < 8; i++) {
+                    float[] an = {i * 45 - 12, i * 45 - 7, i * 45 + 7, i * 45 + 12}; float[] rr = {ri, ro, ro, ri};
+                    for (int k = 0; k < 4; k++) { float x = cx + rr[k] * (float) Math.sin(Math.toRadians(an[k])), y = cy - rr[k] * (float) Math.cos(Math.toRadians(an[k])); if (i == 0 && k == 0) g.moveTo(x, y); else g.lineTo(x, y); }
+                }
+                g.close(); c.drawPath(g, pt); c.drawCircle(cx, cy, r * 0.42f, pt); }
         };
         gear.setOnClickListener(v -> settingsMenu());
         FrameLayout.LayoutParams gl = new FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP | Gravity.END); gl.topMargin = dp(8); gl.rightMargin = dp(10); hv.addView(gear, gl);
