@@ -47,7 +47,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onStop() { super.onStop(); if (pages != null) pages.lock(); }
 
-    @Override public void onBackPressed() { if (!Sheet.dismissCurrent()) super.onBackPressed(); }
+    @Override public void onBackPressed() { if (Sheet.dismissCurrent()) return; if (pager != null && pager.index() == 3 && pages.aboutBack()) return; super.onBackPressed(); }
 
     private void saveBackup() {
         Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT); i.addCategory(Intent.CATEGORY_OPENABLE); i.setType("application/json"); i.putExtra(Intent.EXTRA_TITLE, "HER-backup.json");

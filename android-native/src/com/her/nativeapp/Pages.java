@@ -346,38 +346,195 @@ final class Pages {
         return t;
     }
 
-    View about() {
-        ScrollView[] sv = new ScrollView[1];
-        LinearLayout col = scaffold("About her", sv, () -> form("New category", new String[]{"Name"}, null, null,
-            r -> { JSONObject n = new JSONObject(); put(n, "id", java.util.UUID.randomUUID().toString()); put(n, "name", r[0]); store.ensure("categories").put(n); }, null));
-        JSONArray cats = store.list("categories"), entries = store.list("about");
-        for (int i = 0; i < cats.length(); i++) {
-            JSONObject c = cats.optJSONObject(i); if (c == null) continue;
-            LinearLayout r = row(); r.setOrientation(LinearLayout.VERTICAL); r.setGravity(Gravity.START);
-            r.addView(text(c.optString("name", ""), 17, Theme.text, true));
-            StringBuilder sb = new StringBuilder(); int n = 0;
-            for (int j = 0; j < entries.length(); j++) { JSONObject e = entries.optJSONObject(j); if (e != null && c.optString("id").equals(e.optString("categoryId"))) { if (n++ < 6) sb.append(sb.length() > 0 ? " · " : "").append(e.optString("title")); } }
-            r.addView(text(n == 0 ? "Nothing yet" : sb + (n > 6 ? " … +" + (n - 6) : ""), 14, Theme.text2, false));
-            r.setOnClickListener(v -> category(c));
-            col.addView(r);
+    // ---------- About her: categories -> entries (Music: artists -> songs), search ----------
+    private static String aQuery = "", aCat, aArtist;
+    private FrameLayout aboutHost;
+    private static final String[][] CATDEF = {{"food", "Food", "fav", "food"}, {"drinks", "Drinks", "fav", "drink"}, {"brands", "Brands", "fav", "tag"}, {"music", "Music", "fav", "music"},
+        {"dislikes", "Things she dislikes", "more", "dislike"}, {"preferences", "Personal preferences", "more", "sliders"}, {"other", "Other details", "more", "grid"}};
+    private static String sym(String icon) {
+        switch (icon == null ? "" : icon) {
+            case "food": return "🍴"; case "drink": return "🥤"; case "tag": return "🏷"; case "music": return "♪";
+            case "dislike": return "👎"; case "sliders": return "⚙"; default: return "▦";
         }
-        if (cats.length() == 0) col.addView(text("No categories yet.", 15, Theme.text3, false));
+    }
+
+    private JSONObject byId(String st, String id) {
+        JSONArray l = store.list(st); for (int i = 0; i < l.length(); i++) { JSONObject o = l.optJSONObject(i); if (o != null && id != null && id.equals(o.optString("id"))) return o; } return null;
+    }
+
+    boolean aboutBack() {
+        if (aboutHost == null || (aCat == null && aArtist == null)) return false;
+        if (aArtist != null) aArtist = null; else aCat = null;
+        renderAbout(); return true;
+    }
+
+    View about() {
+        if (store.list("categories").length() == 0 && store.list("about").length() == 0) {
+            for (String[] c : CATDEF) { JSONObject n = new JSONObject(); put(n, "id", c[0]); put(n, "name", c[1]); put(n, "group", c[2]); put(n, "icon", c[3]); store.ensure("categories").put(n); }
+            store.save();
+        }
+        aboutHost = new FrameLayout(a); aboutHost.setBackgroundColor(Theme.bg); renderAbout(); return aboutHost;
+    }
+
+    private void renderAbout() {
+        aboutHost.removeAllViews();
+        if (aArtist != null && byId("about", aArtist) == null) aArtist = null;
+        if (aCat != null && byId("categories", aCat) == null) { aCat = null; aArtist = null; }
+        aboutHost.addView(aArtist != null ? artistPage() : aCat != null ? categoryPage() : aboutRoot(), new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    private TextView backLink(String label) {
+        TextView b = text("‹  " + label, 16, Theme.accent, true); b.setPadding(0, dp(6), dp(20), dp(2)); b.setOnClickListener(v -> aboutBack()); return b;
+    }
+
+    private View chevronRow(String icon, String title, String sub, String count, Runnable go) {
+        LinearLayout r = row();
+        if (icon != null) { TextView ic = text(icon, 16, Theme.accent, false); ic.setGravity(Gravity.CENTER); ic.setBackground(card(Theme.fill, 10)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(34), dp(34)); l.rightMargin = dp(12); r.addView(ic, l); }
+        LinearLayout m = new LinearLayout(a); m.setOrientation(LinearLayout.VERTICAL);
+        TextView t = text(title, 16, Theme.text, true); t.setMaxLines(1); t.setEllipsize(android.text.TextUtils.TruncateAt.END); m.addView(t);
+        if (sub != null && !sub.isEmpty()) { TextView s = text(sub, 14, Theme.text2, false); s.setMaxLines(2); s.setEllipsize(android.text.TextUtils.TruncateAt.END); m.addView(s); }
+        r.addView(m, new LinearLayout.LayoutParams(0, -2, 1));
+        if (count != null) { TextView c = text(count, 14, Theme.text3, false); c.setPadding(dp(8), 0, dp(4), 0); r.addView(c); }
+        r.addView(text("›", 22, Theme.text3, false));
+        r.setOnClickListener(v -> go.run());
+        return r;
+    }
+
+    private TextView sectionHead(String s) { TextView h = text(s, 13, Theme.text3, true); h.setAllCaps(true); h.setLetterSpacing(0.06f); h.setPadding(dp(6), dp(18), 0, dp(8)); return h; }
+
+    private java.util.List<JSONObject> entriesOf(String catId) {
+        java.util.List<JSONObject> r = new java.util.ArrayList<>(); JSONArray all = store.list("about");
+        for (int i = 0; i < all.length(); i++) { JSONObject e = all.optJSONObject(i); if (e != null && catId.equals(e.optString("categoryId"))) r.add(e); }
+        java.util.Collections.sort(r, (x, y) -> Long.compare(y.optLong("createdAt", 0), x.optLong("createdAt", 0)));
+        return r;
+    }
+
+    private View aboutRoot() {
+        ScrollView[] sv = new ScrollView[1];
+        LinearLayout col = scaffold("About her", sv, () -> entrySheet(null, null));
+        EditText q = new EditText(a); q.setHint("Search everything you’ve saved"); q.setText(aQuery); q.setSingleLine(true); q.setTextSize(16); q.setTextColor(Theme.text); q.setHintTextColor(Theme.text3);
+        q.setBackground(card(Theme.fill, 14)); q.setPadding(dp(14), dp(11), dp(14), dp(11)); q.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(-1, -2); ql.bottomMargin = dp(8); col.addView(q, ql);
+        LinearLayout res = new LinearLayout(a); res.setOrientation(LinearLayout.VERTICAL); col.addView(res);
+        Runnable fill = () -> fillAbout(res);
+        q.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int x, int y, int z) {} public void onTextChanged(CharSequence s, int x, int y, int z) {}
+            public void afterTextChanged(android.text.Editable s) { aQuery = s.toString(); fill.run(); } });
+        fill.run();
         return sv[0];
     }
 
-    private void category(JSONObject c) {
-        java.util.List<JSONObject> es = new java.util.ArrayList<>(); java.util.List<String> names = new java.util.ArrayList<>();
-        JSONArray all = store.list("about");
-        for (int j = 0; j < all.length(); j++) { JSONObject e = all.optJSONObject(j); if (e != null && c.optString("id").equals(e.optString("categoryId"))) { es.add(e); names.add(e.optString("title", "")); } }
-        names.add("+ Add entry"); names.add("Rename or delete category");
-        Sheet.list(a, c.optString("name", ""), names.toArray(new String[0]), i -> {
-            String[] lab = {"Title", "Details"}; boolean[] ml = {false, true};
-            if (i < es.size()) { JSONObject e = es.get(i);
-                form("Entry", lab, new String[]{e.optString("title", ""), e.optString("text", "")}, ml, r -> { put(e, "title", r[0]); put(e, "text", r[1]); }, () -> store.remove("about", e)); }
-            else if (i == es.size()) form("New entry", lab, null, ml, r -> { JSONObject n = new JSONObject(); put(n, "id", java.util.UUID.randomUUID().toString()); put(n, "categoryId", c.optString("id")); put(n, "title", r[0]); put(n, "text", r[1]); store.ensure("about").put(n); }, null);
-            else form("Category", new String[]{"Name"}, new String[]{c.optString("name", "")}, null, r -> put(c, "name", r[0]), () -> {
-                for (JSONObject e : es) store.remove("about", e); store.remove("categories", c); });
-        });
+    private void fillAbout(LinearLayout res) {
+        res.removeAllViews();
+        JSONArray cats = store.list("categories"), all = store.list("about"); String q = aQuery.trim().toLowerCase();
+        if (q.isEmpty()) {
+            String[][] groups = {{"fav", "Favourites"}, {"more", "More about her"}};
+            for (String[] g : groups) {
+                java.util.List<JSONObject> cs = new java.util.ArrayList<>();
+                for (int i = 0; i < cats.length(); i++) { JSONObject c = cats.optJSONObject(i); if (c != null && g[0].equals(c.optString("group", "more"))) cs.add(c); }
+                if (cs.isEmpty() && !g[0].equals("more")) continue;
+                res.addView(sectionHead(g[1]));
+                for (JSONObject c : cs) { int n = entriesOf(c.optString("id")).size(); res.addView(chevronRow(sym(c.optString("icon")), c.optString("name", ""), null, n > 0 ? "" + n : null, () -> { aCat = c.optString("id"); renderAbout(); })); }
+                if (g[0].equals("more")) { TextView nc = text("+  New Category", 16, Theme.accent, true); LinearLayout r = row(); r.addView(nc); r.setOnClickListener(v -> categorySheet(null)); res.addView(r); }
+            }
+            return;
+        }
+        int hits = 0;
+        for (int i = 0; i < all.length(); i++) {
+            JSONObject e = all.optJSONObject(i); if (e == null) continue;
+            JSONObject c = byId("categories", e.optString("categoryId")); String cn = c == null ? "" : c.optString("name", "");
+            StringBuilder hay = new StringBuilder(e.optString("title", "") + "\n" + e.optString("detail", "") + "\n" + cn); String song = null; JSONArray ss = e.optJSONArray("songs");
+            if (ss != null) for (int j = 0; j < ss.length(); j++) { JSONObject s = ss.optJSONObject(j); if (s == null) continue; hay.append("\n").append(s.optString("title", "")).append("\n").append(s.optString("note", "")); if (song == null && s.optString("title", "").toLowerCase().contains(q)) song = s.optString("title"); }
+            if (!hay.toString().toLowerCase().contains(q)) continue;
+            hits++;
+            String sub = song != null ? "♪ " + song : e.optString("detail", "");
+            res.addView(chevronRow(null, e.optString("title", ""), (cn.isEmpty() ? "" : cn + (sub.isEmpty() ? "" : " · ")) + sub, null, () -> openEntry(e)));
+        }
+        if (hits == 0) { TextView t = text("Nothing found — no saved details match “" + aQuery.trim() + "”.", 15, Theme.text3, false); t.setPadding(dp(6), dp(16), 0, 0); res.addView(t); }
+    }
+
+    private void openEntry(JSONObject e) {
+        if ("music".equals(e.optString("categoryId"))) { aCat = "music"; aArtist = e.optString("id"); renderAbout(); } else entrySheet(e, null);
+    }
+
+    private View categoryPage() {
+        JSONObject cat = byId("categories", aCat); boolean music = "music".equals(aCat);
+        ScrollView[] sv = new ScrollView[1];
+        LinearLayout col = scaffold(cat.optString("name", ""), sv, () -> entrySheet(null, aCat));
+        col.addView(backLink("About Her"), 0);
+        java.util.List<JSONObject> es = entriesOf(aCat);
+        for (JSONObject e : es) {
+            if (music) { JSONArray ss = e.optJSONArray("songs"); int n = ss == null ? 0 : ss.length(); col.addView(chevronRow("♪", e.optString("title", ""), n + (n == 1 ? " song" : " songs"), null, () -> { aArtist = e.optString("id"); renderAbout(); })); }
+            else col.addView(chevronRow(null, e.optString("title", ""), e.optString("detail", ""), null, () -> entrySheet(e, null)));
+        }
+        if (es.isEmpty()) { TextView t = text(music ? "Add the artists she loves, then tap one to save her favourite songs by them." : "Nothing saved yet — the small specifics are what make it useful later.", 15, Theme.text3, false); t.setPadding(dp(4), dp(8), dp(4), dp(12)); col.addView(t); }
+        TextView ed = text("Edit category", 16, Theme.accent, true); LinearLayout r = row(); r.addView(ed); r.setOnClickListener(v -> categorySheet(cat)); col.addView(r);
+        return sv[0];
+    }
+
+    private View artistPage() {
+        JSONObject ar = byId("about", aArtist);
+        ScrollView[] sv = new ScrollView[1];
+        LinearLayout col = scaffold(ar.optString("title", ""), sv, () -> songSheet(ar, null));
+        col.addView(backLink("Music"), 0);
+        String d = ar.optString("detail", ""); if (!d.isEmpty()) { TextView t = text(d, 15, Theme.text2, false); t.setPadding(dp(4), 0, dp(4), dp(6)); col.addView(t); }
+        JSONArray ss = ar.optJSONArray("songs"); java.util.List<JSONObject> songs = new java.util.ArrayList<>();
+        if (ss != null) for (int i = 0; i < ss.length(); i++) if (ss.optJSONObject(i) != null) songs.add(ss.optJSONObject(i));
+        java.util.Collections.sort(songs, (x, y) -> Long.compare(x.optLong("addedAt", 0), y.optLong("addedAt", 0)));
+        if (songs.isEmpty()) { TextView t = text("No songs yet — save the songs she loves most.", 15, Theme.text3, false); t.setPadding(dp(4), dp(8), 0, dp(12)); col.addView(t); }
+        else col.addView(sectionHead("Her songs"));
+        for (int i = 0; i < songs.size(); i++) { JSONObject s = songs.get(i); col.addView(chevronRow(null, (i + 1) + "   " + s.optString("title", ""), s.optString("note", ""), null, () -> songSheet(ar, s))); }
+        TextView ed = text("Edit artist", 16, Theme.accent, true); LinearLayout r = row(); r.addView(ed); r.setOnClickListener(v -> entrySheet(ar, null)); col.addView(r);
+        return sv[0];
+    }
+
+    private void entrySheet(JSONObject e, String catId) {
+        JSONArray cats = store.list("categories"); LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
+        String[] sel = {e != null ? e.optString("categoryId") : catId != null ? catId : (cats.length() > 0 ? cats.optJSONObject(0).optString("id") : "other")};
+        boolean music = "music".equals(sel[0]);
+        EditText t = Sheet.field(a, music ? "Artist" : "Title", e == null ? "" : e.optString("title", ""), false);
+        EditText dd = Sheet.field(a, music ? "Notes" : "Details", e == null ? "" : e.optString("detail", ""), true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(10); box.addView(t, lp); box.addView(dd, new LinearLayout.LayoutParams(lp));
+        if (e == null && catId == null) {
+            HorizontalScrollView hs = new HorizontalScrollView(a); hs.setHorizontalScrollBarEnabled(false); LinearLayout chips = new LinearLayout(a); hs.addView(chips); java.util.List<TextView> cv = new java.util.ArrayList<>();
+            Runnable paint = () -> { for (int i = 0; i < cv.size(); i++) { boolean on = cats.optJSONObject(i).optString("id").equals(sel[0]); cv.get(i).setTextColor(on ? Theme.onAccent : Theme.text); cv.get(i).setBackground(card(on ? Theme.accent : Theme.fill, 18)); } };
+            for (int i = 0; i < cats.length(); i++) { final JSONObject c = cats.optJSONObject(i); TextView ch = text(c.optString("name", ""), 14, Theme.text, true); ch.setPadding(dp(14), dp(8), dp(14), dp(8)); cv.add(ch);
+                ch.setOnClickListener(v -> { sel[0] = c.optString("id"); paint.run(); }); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(8); chips.addView(ch, l); }
+            paint.run(); box.addView(hs);
+        }
+        java.util.List<Sheet.Action> acts = new java.util.ArrayList<>(); acts.add(new Sheet.Action("Cancel", 0, null));
+        if (e != null) acts.add(new Sheet.Action("Delete", 2, () -> Sheet.confirm(a, "This can't be undone.", "Delete", () -> { store.remove("about", e); store.save(); if (aArtist != null && aArtist.equals(e.optString("id"))) aArtist = null; renderAbout(); })));
+        acts.add(new Sheet.Action("Save", 1, () -> {
+            String ti = t.getText().toString().trim(); if (ti.isEmpty()) { Sheet.toast(a, "Add a title first"); return; }
+            JSONObject w = e; if (w == null) { w = new JSONObject(); put(w, "id", java.util.UUID.randomUUID().toString()); put(w, "categoryId", sel[0]); put(w, "createdAt", System.currentTimeMillis()); store.ensure("about").put(w); }
+            put(w, "title", ti); put(w, "detail", dd.getText().toString().trim()); store.save(); renderAbout(); }));
+        Sheet.open(a, e == null ? "New entry" : "Entry", box, acts.toArray(new Sheet.Action[0]));
+    }
+
+    private void songSheet(JSONObject artist, JSONObject s) {
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
+        EditText t = Sheet.field(a, "Song", s == null ? "" : s.optString("title", ""), false), n = Sheet.field(a, "Note (optional)", s == null ? "" : s.optString("note", ""), true);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(10); box.addView(t, lp); box.addView(n, new LinearLayout.LayoutParams(lp));
+        java.util.List<Sheet.Action> acts = new java.util.ArrayList<>(); acts.add(new Sheet.Action("Cancel", 0, null));
+        if (s != null) acts.add(new Sheet.Action("Delete", 2, () -> { JSONArray ss = artist.optJSONArray("songs"); for (int i = 0; ss != null && i < ss.length(); i++) if (ss.opt(i) == s) { ss.remove(i); break; } store.save(); renderAbout(); }));
+        acts.add(new Sheet.Action("Save", 1, () -> {
+            String ti = t.getText().toString().trim(); if (ti.isEmpty()) { Sheet.toast(a, "Add a title first"); return; }
+            JSONObject w = s; if (w == null) { w = new JSONObject(); put(w, "id", java.util.UUID.randomUUID().toString()); put(w, "addedAt", System.currentTimeMillis()); JSONArray ss = artist.optJSONArray("songs"); if (ss == null) { ss = new JSONArray(); put(artist, "songs", ss); } ss.put(w); }
+            put(w, "title", ti); put(w, "note", n.getText().toString().trim()); store.save(); renderAbout(); }));
+        Sheet.open(a, s == null ? "Add song" : "Song", box, acts.toArray(new Sheet.Action[0]));
+    }
+
+    private void categorySheet(JSONObject c) {
+        LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
+        EditText nm = Sheet.field(a, "Name", c == null ? "" : c.optString("name", ""), false); box.addView(nm);
+        java.util.List<Sheet.Action> acts = new java.util.ArrayList<>(); acts.add(new Sheet.Action("Cancel", 0, null));
+        if (c != null) acts.add(new Sheet.Action("Delete", 2, () -> Sheet.confirm(a, "This also deletes its " + entriesOf(c.optString("id")).size() + " entries. It can't be undone.", "Delete", () -> {
+            for (JSONObject e : entriesOf(c.optString("id"))) store.remove("about", e); store.remove("categories", c); store.save(); aCat = null; aArtist = null; renderAbout(); })));
+        acts.add(new Sheet.Action("Save", 1, () -> {
+            String ti = nm.getText().toString().trim(); if (ti.isEmpty()) { Sheet.toast(a, "Add a name first"); return; }
+            JSONObject w = c; if (w == null) { w = new JSONObject(); put(w, "id", java.util.UUID.randomUUID().toString()); put(w, "group", "more"); put(w, "icon", "grid"); store.ensure("categories").put(w); }
+            put(w, "name", ti); store.save(); renderAbout(); }));
+        Sheet.open(a, c == null ? "New Category" : "Edit Category", box, acts.toArray(new Sheet.Action[0]));
     }
 
     // ---------- Wishlist with code lock ----------
