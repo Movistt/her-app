@@ -237,11 +237,13 @@ final class Pages {
             if (!o.has("x")) { put(o, "x", 30 + col * 200); put(o, "y", Math.round(colY[col])); put(o, "r", Math.round((Math.random() * 6 - 3) * 10) / 10.0); put(o, "z", o.optLong("createdAt", 0)); colY[col] += BoardView.pinH(o.optJSONObject("image")) + 40; col = 1 - col; placed = true; }
             ph.add(o); }
         if (placed) store.save();
+        boolean demo = all.length() == 0;
+        if (demo) { String[] cp = {"Our first day", "Her favourite place", "Silly us", "Summer"}; int[][] xy = {{30, 30}, {230, 70}, {70, 270}, {260, 310}}; for (int i = 0; i < 4; i++) { JSONObject o = new JSONObject(); put(o, "demo", true); put(o, "caption", cp[i]); put(o, "x", xy[i][0]); put(o, "y", xy[i][1]); put(o, "r", i % 2 == 0 ? -2.5 : 2.0); put(o, "z", i); ph.add(o); } }
         FrameLayout fl = new FrameLayout(a); fl.setBackgroundColor(Color.BLACK);
-        BoardView bv = new BoardView(a, store, ph); bv.topInset = dp(70); bv.bottomInset = dp(92); bv.arranging = arranging && !ph.isEmpty();
+        BoardView bv = new BoardView(a, store, ph); bv.topInset = dp(70); bv.bottomInset = dp(92); bv.arranging = arranging && !demo;
         fl.addView(bv, new FrameLayout.LayoutParams(-1, -1));
         bv.listener = new BoardView.Listener() {
-            @Override public void onTap(JSONObject o) { photoCard(o); }
+            @Override public void onTap(JSONObject o) { if (o.optBoolean("demo")) Sheet.toast(a, "Example 2014 add your own with +"); else photoCard(o); }
             @Override public void onMoved(JSONObject o) { store.save(); }
         };
         TextView title = text("Pictures", 34, 0xFFF3EBE3, true); title.setPadding(dp(20), dp(18), 0, 0);
@@ -250,7 +252,7 @@ final class Pages {
         TextView arr = text(arranging ? "Done" : "Arrange", 15, arranging ? Theme.onAccent : 0xFFF3EBE3, true); arr.setPadding(dp(16), dp(9), dp(16), dp(9));
         arr.setBackground(card(arranging ? Theme.accent : 0x33FFFFFF, 20));
         arr.setOnClickListener(v -> { arranging = !arranging; bv.arranging = arranging; arr.setText(arranging ? "Done" : "Arrange"); arr.setTextColor(arranging ? Theme.onAccent : 0xFFF3EBE3); arr.setBackground(card(arranging ? Theme.accent : 0x33FFFFFF, 20)); bv.invalidate(); });
-        if (!ph.isEmpty()) bar.addView(arr);
+        if (!demo) bar.addView(arr);
         TextView add = text("+", 26, Theme.onAccent, true); add.setGravity(Gravity.CENTER); add.setBackground(card(Theme.accent, 20));
         add.setOnClickListener(v -> addPicture());
         LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(dp(40), dp(40)); al.leftMargin = dp(10); bar.addView(add, al);
@@ -303,12 +305,14 @@ final class Pages {
         java.util.List<JSONObject> sorted = new java.util.ArrayList<>();
         for (int i = 0; i < ls.length(); i++) if (ls.optJSONObject(i) != null) sorted.add(ls.optJSONObject(i));
         java.util.Collections.sort(sorted, (x, y) -> Long.compare(y.optLong("createdAt", 0), x.optLong("createdAt", 0)));
+        boolean demoL = sorted.isEmpty();
+        if (demoL) { String[][] ex = {{"The night we met", "14 February", "Our café", "Dear you, ..."}, {"Things I never say out loud", "", "", "..."}, {"Our first trip", "June", "By the lake", "..."}, {"Just because", "", "", "..."}}; for (int i = 0; i < ex.length; i++) { JSONObject o = new JSONObject(); put(o, "demo", true); put(o, "title", ex[i][0]); put(o, "date", ex[i][1]); put(o, "place", ex[i][2]); put(o, "createdAt", System.currentTimeMillis() - i); sorted.add(o); } }
         String lastMonth = null; LinearLayout pair = null;
         for (JSONObject o : sorted) {
             String mo = mf.format(new java.util.Date(o.optLong("createdAt", System.currentTimeMillis())));
             if (!mo.equals(lastMonth)) {
                 lastMonth = mo; pair = null;
-                TextView h = text("Added in " + mo, 13, Theme.text3, true); h.setAllCaps(true); h.setLetterSpacing(0.06f);
+                TextView h = text(demoL ? "Examples 2014 gone once you write one" : "Added in " + mo, 13, Theme.text3, true); h.setAllCaps(true); h.setLetterSpacing(0.06f);
                 h.setPadding(dp(6), dp(22), 0, dp(8)); col.addView(h);
             }
             if (pair == null || pair.getChildCount() == 2) { pair = new LinearLayout(a); pair.setOrientation(LinearLayout.HORIZONTAL); LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, -2); pl.bottomMargin = dp(12); col.addView(pair, pl); }
@@ -317,7 +321,7 @@ final class Pages {
             pair.addView(tile, tl);
         }
         if (pair != null && pair.getChildCount() == 1) pair.addView(new View(a), new LinearLayout.LayoutParams(0, 1, 1));
-        if (sorted.isEmpty()) col.addView(text("No letters yet.", 15, Theme.text3, false));
+
         return sv[0];
     }
 
@@ -341,8 +345,8 @@ final class Pages {
         String title = o.optString("title", ""); TextView n = text(title.isEmpty() ? "Letter" : title, 19, Theme.text, true); n.setMaxLines(3); n.setEllipsize(android.text.TextUtils.TruncateAt.END); t.addView(n);
         String meta = o.optString("date", "").isEmpty() ? o.optString("place", "") : o.optString("date", "");
         if (!meta.isEmpty()) { TextView m = text(meta, 12, Theme.text3, false); m.setPadding(0, dp(10), 0, 0); t.addView(m); }
-        t.setOnClickListener(v -> form("Letter", lab, new String[]{o.optString("title", ""), o.optString("date", ""), o.optString("place", ""), o.optString("text", "")}, ml,
-            x -> { put(o, "title", x[0]); put(o, "date", x[1]); put(o, "place", x[2]); put(o, "text", x[3]); }, () -> store.remove("letters", o)));
+        t.setOnClickListener(v -> { if (o.optBoolean("demo")) { Sheet.toast(a, "Example 2014 add your own with +"); return; } form("Letter", lab, new String[]{o.optString("title", ""), o.optString("date", ""), o.optString("place", ""), o.optString("text", "")}, ml,
+            x -> { put(o, "title", x[0]); put(o, "date", x[1]); put(o, "place", x[2]); put(o, "text", x[3]); }, () -> store.remove("letters", o)); });
         return t;
     }
 
@@ -437,6 +441,7 @@ final class Pages {
                 for (JSONObject c : cs) { int n = entriesOf(c.optString("id")).size(); res.addView(chevronRow(sym(c.optString("icon")), c.optString("name", ""), null, n > 0 ? "" + n : null, () -> { aCat = c.optString("id"); renderAbout(); })); }
                 if (g[0].equals("more")) { TextView nc = text("+  New Category", 16, Theme.accent, true); LinearLayout r = row(); r.addView(nc); r.setOnClickListener(v -> categorySheet(null)); res.addView(r); }
             }
+            if (all.length() == 0) { res.addView(sectionHead("Examples 2014 gone once you add something")); String[][] ex = {{"Food", "Loves sushi, hates coriander"}, {"Music", "Her favourite song is on repeat in the car"}, {"Things she dislikes", "Loud chewing, being late"}}; for (String[] e : ex) res.addView(chevronRow(null, e[0], e[1], null, () -> Sheet.toast(a, "Example 2014 add your own with +"))); }
             return;
         }
         int hits = 0;
@@ -560,16 +565,16 @@ final class Pages {
         LinearLayout c = new LinearLayout(a); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER); c.setPadding(dp(20), dp(20), dp(20), dp(100)); c.setMotionEventSplittingEnabled(true);
         TextView ic = text("🔒", 30, Theme.accent, false); ic.setGravity(Gravity.CENTER); ic.setBackground(card(Theme.fill, 36));
         c.addView(ic, new LinearLayout.LayoutParams(dp(72), dp(72)));
-        TextView h = text("Private wishlist", 24, Theme.text, true); h.setPadding(0, dp(18), 0, dp(4)); c.addView(h);
+        TextView h = text("Private wishlist", 24, Theme.text, true); h.setGravity(Gravity.CENTER); h.setPadding(0, dp(18), 0, dp(4)); c.addView(h);
         String code = settings().optString("wishCode", "");
         if (code.isEmpty()) {
-            c.addView(text("Set a 4-digit code to protect it", 15, Theme.text2, false));
+            { TextView s1 = text("Set a 4-digit code to protect it", 15, Theme.text2, false); s1.setGravity(Gravity.CENTER); c.addView(s1); }
             TextView b = text("Set Code", 16, Theme.onAccent, true); b.setGravity(Gravity.CENTER); b.setBackground(card(Theme.accent, 14));
             b.setOnClickListener(v -> codeSheet());
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(180), dp(48)); lp.topMargin = dp(24); c.addView(b, lp);
             return c;
         }
-        c.addView(text("Enter the code to open it", 15, Theme.text2, false));
+        { TextView s2 = text("Enter the code to open it", 15, Theme.text2, false); s2.setGravity(Gravity.CENTER); c.addView(s2); }
         LinearLayout dots = new LinearLayout(a); dots.setGravity(Gravity.CENTER);
         View[] dv = new View[4];
         for (int i = 0; i < 4; i++) { dv[i] = new View(a); dv[i].setBackground(dot(false)); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(14), dp(14)); l.setMargins(dp(8), 0, dp(8), 0); dots.addView(dv[i], l); }
@@ -578,7 +583,7 @@ final class Pages {
         Runnable paint = () -> { for (int i = 0; i < 4; i++) dv[i].setBackground(dot(i < in.length())); };
         String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"};
         for (int r = 0; r < 4; r++) {
-            LinearLayout row = new LinearLayout(a); row.setMotionEventSplittingEnabled(true);
+            LinearLayout row = new LinearLayout(a); row.setMotionEventSplittingEnabled(true); row.setGravity(Gravity.CENTER);
             for (int k = 0; k < 3; k++) {
                 String key = keys[r * 3 + k]; TextView t = text(key, 30, Theme.text, false); t.setGravity(Gravity.CENTER);
                 if (!key.isEmpty()) { if (!key.equals("⌫")) t.setBackground(card(Theme.fill, 36));
@@ -621,7 +626,7 @@ final class Pages {
             if (!wishFilter.equals("all") && !wishFilter.equals(o.optString("category"))) continue; (o.optBoolean("done") ? done : open).add(o); }
         java.util.Collections.sort(open, (x, y) -> Long.compare(y.optLong("createdAt", 0), x.optLong("createdAt", 0)));
         java.util.Collections.sort(done, (x, y) -> Long.compare(y.optLong("doneAt", 0), x.optLong("doneAt", 0)));
-        if (all.length() == 0) { col.addView(text("No wishes yet.\nGifts, places, experiences — everything she mentions wanting.", 15, Theme.text3, false)); return sv[0]; }
+        if (all.length() == 0) { TextView eh = text("Examples 2014 gone once you add a wish", 13, Theme.text3, true); eh.setAllCaps(true); eh.setPadding(dp(6), dp(4), 0, dp(8)); col.addView(eh); String[][] ex = {{"A cosy knitted scarf", "Soft, in dark green", "gift"}, {"Sunset picnic at the lake", "With her favourite snacks", "experience"}, {"The perfume she mentioned", "", "buy"}}; for (String[] e : ex) { JSONObject o = new JSONObject(); put(o, "demo", true); put(o, "title", e[0]); put(o, "description", e[1]); put(o, "category", e[2]); col.addView(wishRow(o)); } return sv[0]; }
         col.addView(text(openTotal + " open · " + (all.length() - openTotal) + " fulfilled", 13, Theme.text3, false));
         HorizontalScrollView hs = new HorizontalScrollView(a); hs.setHorizontalScrollBarEnabled(false); LinearLayout chips = new LinearLayout(a); hs.addView(chips);
         String[][] cats = new String[WCAT.length + 1][]; cats[0] = new String[]{"all", "All"}; System.arraycopy(WCAT, 0, cats, 1, WCAT.length);
@@ -640,7 +645,7 @@ final class Pages {
         TextView box = text(dn ? "✓" : "", 16, Theme.onAccent, true); box.setGravity(Gravity.CENTER);
         GradientDrawable bg = card(dn ? Theme.accent : Color.TRANSPARENT, 12); if (!dn) bg.setStroke(dp(2), Theme.text3); box.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(24), dp(24)); lp.rightMargin = dp(12); lp.topMargin = dp(2); r.addView(box, lp);
-        box.setOnClickListener(v -> { put(o, "done", !dn); put(o, "doneAt", dn ? 0 : System.currentTimeMillis()); store.save(); renderWish(); Sheet.toast(a, dn ? "Moved back to open" : "Marked as fulfilled"); });
+        box.setOnClickListener(v -> { if (o.optBoolean("demo")) { Sheet.toast(a, "Example 2014 add your own with +"); return; } put(o, "done", !dn); put(o, "doneAt", dn ? 0 : System.currentTimeMillis()); store.save(); renderWish(); Sheet.toast(a, dn ? "Moved back to open" : "Marked as fulfilled"); });
         LinearLayout tx = new LinearLayout(a); tx.setOrientation(LinearLayout.VERTICAL);
         TextView t = text(o.optString("title", ""), 16, dn ? Theme.text3 : Theme.text, true); if (dn) t.setPaintFlags(t.getPaintFlags() | Paint.STRIKE_THRU_TEXT_FLAG); tx.addView(t);
         String desc = o.optString("description", ""); if (!desc.isEmpty()) { TextView dd = text(desc, 14, Theme.text2, false); dd.setMaxLines(2); dd.setEllipsize(android.text.TextUtils.TruncateAt.END); tx.addView(dd); }
@@ -649,7 +654,7 @@ final class Pages {
         if (!meta.isEmpty()) tx.addView(text(meta, 12, Theme.text3, false));
         r.addView(tx, new LinearLayout.LayoutParams(0, -2, 1));
         if (o.optJSONObject("image") != null) { ImageView th = rounded(10); LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(54), dp(54)); il.leftMargin = dp(10); r.addView(th, il); image(th, o.optJSONObject("image"), dp(54)); }
-        r.setOnClickListener(v -> wishSheet(o));
+        r.setOnClickListener(v -> { if (o.optBoolean("demo")) Sheet.toast(a, "Example 2014 add your own with +"); else wishSheet(o); });
         return r;
     }
 

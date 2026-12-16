@@ -27,7 +27,7 @@ final class TabBar extends View {
         float base = 44 * d, inner = getWidth() - 20 * d, sum = 0;
         for (int i = 0; i < 5; i++) {
             float act = Math.max(0, 1 - Math.abs(pos - i));
-            w[i] = base + act * (tp.measureText(LABELS[i]) + 7 * d + 14 * d);
+            w[i] = base + act * (tp.measureText(LABELS[i]) + 7 * d);
             sum += w[i];
         }
         float gap = Math.max(0, (inner - sum) / 4), cx = 10 * d;
@@ -47,15 +47,13 @@ final class TabBar extends View {
         p.setStyle(Paint.Style.FILL); p.setColor(Theme.accent);
         c.drawRoundRect(pl, top, pl + pw, top + th, th / 2, th / 2, p);
         for (int i = 0; i < 5; i++) {
-            float act = Math.max(0, 1 - Math.abs(pos - i));
+            float act = Math.max(0, 1 - Math.abs(pos - i)), tw = tp.measureText(LABELS[i]);
+            float cw = 21 * d + act * (7 * d + tw), sx = x[i] + (w[i] - cw) / 2, cy = h / 2;
             int col = blend(Theme.text2, Theme.onAccent, act);
-            float icx = x[i] + (act > 0 ? 22 * d : w[i] / 2), cy = h / 2;
-            if (act > 0) icx = x[i] + 11 * d + 10.5f * d + (1 - act) * (w[i] / 2 - 21.5f * d);
-            drawIcon(c, i, icx, cy, col, act);
+            drawIcon(c, i, sx + 10.5f * d, cy, col, act);
             if (act > 0.02f) {
-                tp.setColor(col); tp.setAlpha((int) (255 * Math.min(1, act * 1.4f)));
-                c.save(); c.clipRect(x[i], 0, x[i] + w[i] - 4 * d, h);
-                c.drawText(LABELS[i], icx + 10.5f * d + 7 * d, cy + 5 * d, tp); c.restore();
+                tp.setColor(col); tp.setAlpha((int) (255 * act * act));
+                c.save(); c.clipRect(sx, 0, sx + cw, h); c.drawText(LABELS[i], sx + 28 * d, cy + 5 * d, tp); c.restore();
             }
         }
     }
