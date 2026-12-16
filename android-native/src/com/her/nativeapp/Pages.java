@@ -557,7 +557,7 @@ final class Pages {
     }
 
     private View lockView() {
-        LinearLayout c = new LinearLayout(a); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER_HORIZONTAL); c.setPadding(dp(20), dp(60), dp(20), dp(100));
+        LinearLayout c = new LinearLayout(a); c.setOrientation(LinearLayout.VERTICAL); c.setGravity(Gravity.CENTER); c.setPadding(dp(20), dp(20), dp(20), dp(100)); c.setMotionEventSplittingEnabled(true);
         TextView ic = text("🔒", 30, Theme.accent, false); ic.setGravity(Gravity.CENTER); ic.setBackground(card(Theme.fill, 36));
         c.addView(ic, new LinearLayout.LayoutParams(dp(72), dp(72)));
         TextView h = text("Private wishlist", 24, Theme.text, true); h.setPadding(0, dp(18), 0, dp(4)); c.addView(h);
@@ -578,19 +578,19 @@ final class Pages {
         Runnable paint = () -> { for (int i = 0; i < 4; i++) dv[i].setBackground(dot(i < in.length())); };
         String[] keys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"};
         for (int r = 0; r < 4; r++) {
-            LinearLayout row = new LinearLayout(a);
+            LinearLayout row = new LinearLayout(a); row.setMotionEventSplittingEnabled(true);
             for (int k = 0; k < 3; k++) {
-                String key = keys[r * 3 + k]; TextView t = text(key, 24, Theme.text, false); t.setGravity(Gravity.CENTER);
+                String key = keys[r * 3 + k]; TextView t = text(key, 30, Theme.text, false); t.setGravity(Gravity.CENTER);
                 if (!key.isEmpty()) { if (!key.equals("⌫")) t.setBackground(card(Theme.fill, 36));
-                    t.setOnClickListener(v -> {
-                        if (busy[0]) return;
-                        if (key.equals("⌫")) { if (in.length() > 0) in.setLength(in.length() - 1); paint.run(); return; }
-                        if (in.length() >= 4) return; in.append(key); paint.run();
-                        if (in.length() < 4) return; busy[0] = true;
+                    t.setOnTouchListener((v, ev) -> { if (ev.getActionMasked() != MotionEvent.ACTION_DOWN && ev.getActionMasked() != MotionEvent.ACTION_POINTER_DOWN) return true; v.getParent().requestDisallowInterceptTouchEvent(true);
+                        if (busy[0]) return true;
+                        if (key.equals("⌫")) { if (in.length() > 0) in.setLength(in.length() - 1); paint.run(); return true; }
+                        if (in.length() >= 4) return true; in.append(key); paint.run();
+                        if (in.length() < 4) return true; busy[0] = true;
                         if (in.toString().equals(code)) ui.postDelayed(() -> { unlocked = true; renderWish(); }, 150);
                         else { dots.animate().translationX(dp(12)).setDuration(60).withEndAction(() -> dots.animate().translationX(-dp(12)).setDuration(90).withEndAction(() -> dots.animate().translationX(0).setDuration(60).withEndAction(() -> { in.setLength(0); paint.run(); busy[0] = false; }))); }
-                    }); }
-                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(72), dp(72)); l.setMargins(dp(10), dp(7), dp(10), dp(7)); row.addView(t, l);
+                    return true; }); }
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(dp(84), dp(84)); l.setMargins(dp(10), dp(7), dp(10), dp(7)); row.addView(t, l);
             }
             c.addView(row);
         }
