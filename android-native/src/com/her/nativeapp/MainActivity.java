@@ -39,9 +39,13 @@ public class MainActivity extends Activity {
         tabs.setElevation(10 * d);
         pager.listener = new Pager.Listener() {
             @Override public void onPos(float p) { tabs.setPos(p); }
-            @Override public void onSettled(int i) { if (i != 4) pages.lock(); }
+            @Override public void onSettled(int i) {
+                if (i != 4) pages.lock();
+                if (i != lastTab) { lastTab = i; tabs.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }
+            }
+            @Override public void onTarget(int i) { if (i != 0) pages.animateIn(pager.getChildAt(i)); }
         };
-        setContentView(root);
+        lastTab = start; setContentView(root);
         pager.post(() -> {
             pager.jump(start); tabs.setPos(start);
             if (intro && start == 0 && pages.homeView != null) {
@@ -51,7 +55,7 @@ public class MainActivity extends Activity {
             }
         });
     }
-    private boolean intro = true;
+    private boolean intro = true; private int lastTab = -1;
 
     @Override protected void onResume() { super.onResume(); Updater.resume(this); }
 

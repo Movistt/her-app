@@ -178,7 +178,10 @@ final class Pages {
             if (total < 0) { dl.addView(text("TOGETHER", 13, Theme.text3, true)); dl.addView(text(inDays(-total), 26, accT, true)); }
             else if (total == 0) { dl.addView(text("Day one", 46, accT, true)); dl.addView(text("TOGETHER", 13, Theme.text3, true)); }
             else {
-                dl.addView(text(String.format(java.util.Locale.GERMANY, "%,d", total).replace('.', '’'), 46, accT, true));
+                final TextView num = text(fmtDays(total), 46, accT, true); dl.addView(num);
+                if (!counted) { counted = true; num.setText(fmtDays(0));
+                    android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f); va.setStartDelay(500); va.setDuration(1300); va.setInterpolator(new android.view.animation.DecelerateInterpolator(2f));
+                    va.addUpdateListener(an0 -> num.setText(fmtDays(Math.round(total * (float) an0.getAnimatedValue())))); va.start(); }
                 TextView lb = text((total == 1 ? "day" : "days").toUpperCase() + " TOGETHER", 13, Theme.text3, true); lb.setLetterSpacing(0.08f); lb.setPadding(0, dp(6), 0, 0); dl.addView(lb);
                 java.time.Period per = java.time.Period.between(st, today); StringBuilder sb = new StringBuilder();
                 if (per.getYears() > 0) sb.append(per.getYears()).append(per.getYears() == 1 ? " year" : " years");
@@ -219,10 +222,11 @@ final class Pages {
     }
 
     private void settingsMenu() {
-        Sheet.list(a, "Settings", new String[]{"Check for updates  ·  Version " + Updater.versionName(a), "Restore from backup", "Back up all data", "Edit profile"}, i -> {
+        Sheet.list(a, "Settings", new String[]{"Check for updates  ·  Version " + Updater.versionName(a), "Restore from backup", "Back up all data", settings().optString("wishCode", "").isEmpty() ? "Set wishlist code" : "Change wishlist code", "Edit profile"}, i -> {
             if (i == 0) { Sheet.toast(a, "Checking …"); Updater.check(a, (s, dt) -> Sheet.toast(a, s.equals("same") ? "You already have the latest version" : s.equals("installing") ? "Update " + dt + " downloaded" : s.equals("needperm") ? "Allow installing from HER and go back: the update starts by itself" : "Update not possible – internet? (" + dt + ")")); }
             else if (i == 1) { if (onImport != null) onImport.run(); }
             else if (i == 2) { if (onExport != null) onExport.run(); }
+            else if (i == 3) codeSheet();
             else profileForm();
         });
     }
@@ -375,11 +379,29 @@ final class Pages {
     private FrameLayout aboutHost;
     private static final String[][] CATDEF = {{"food", "Food", "fav", "food"}, {"drinks", "Drinks", "fav", "drink"}, {"brands", "Brands", "fav", "tag"}, {"music", "Music", "fav", "music"},
         {"dislikes", "Things she dislikes", "more", "dislike"}, {"preferences", "Personal preferences", "more", "sliders"}, {"other", "Other details", "more", "grid"}};
-    private static String sym(String icon) {
-        switch (icon == null ? "" : icon) {
-            case "food": return "🍴"; case "drink": return "🥤"; case "tag": return "🏷"; case "music": return "♪";
-            case "dislike": return "👎"; case "sliders": return "⚙"; default: return "▦";
+    private static boolean counted;
+    private static String fmtDays(long n) { return String.format(java.util.Locale.GERMANY, "%,d", n).replace('.', '’'); }
+
+    /** staggered fade-in of the rows of a page that is about to slide in */
+    void animateIn(View page) {
+        ScrollView sv = firstScroll(page); if (sv == null || !(sv.getChildAt(0) instanceof LinearLayout)) return;
+        LinearLayout col = (LinearLayout) sv.getChildAt(0);
+        for (int i = 0; i < Math.min(col.getChildCount(), 9); i++) {
+            View c = col.getChildAt(i); c.setAlpha(0f); c.setTranslationY(dp(14));
+            c.animate().alpha(1f).translationY(0).setStartDelay(60L + i * 45L).setDuration(380).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
         }
+    }
+    private static ScrollView firstScroll(View v) {
+        if (v instanceof ScrollView) return (ScrollView) v;
+        if (v instanceof ViewGroup) { ViewGroup g = (ViewGroup) v; for (int i = 0; i < g.getChildCount(); i++) { ScrollView s = firstScroll(g.getChildAt(i)); if (s != null) return s; } }
+        return null;
+    }
+
+    private static final String[][] ICONS ={{"food", "🍴"}, {"drink", "🥤"}, {"tag", "🏷"}, {"music", "♪"}, {"dislike", "👎"}, {"sliders", "⚙"}, {"grid", "▦"},
+        {"heart", "♥"}, {"star", "★"}, {"book", "📖"}, {"film", "🎬"}, {"game", "🎮"}, {"travel", "✈"}, {"gift", "🎁"}, {"sport", "⚽"}, {"flower", "🌸"}, {"coffee", "☕"}, {"cake", "🍰"}};
+    private static String sym(String icon) {
+        for (String[] i : ICONS) if (i[0].equals(icon)) return i[1];
+        return "▦";
     }
 
     private JSONObject byId(String st, String id) {
@@ -552,13 +574,29 @@ final class Pages {
     private void categorySheet(JSONObject c) {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         EditText nm = Sheet.field(a, "Name", c == null ? "" : c.optString("name", ""), false); box.addView(nm);
+        final String[] icSel = {c == null ? "grid" : c.optString("icon", "grid")};
+        final java.util.List<TextView> icViews = new java.util.ArrayList<>();
+        TextView icl = text("Icon", 13, Theme.text3, true); icl.setPadding(dp(4), dp(14), 0, dp(6)); box.addView(icl);
+        for (int r0 = 0; r0 < ICONS.length; r0 += 6) {
+            LinearLayout rw = new LinearLayout(a);
+            for (int k = r0; k < Math.min(ICONS.length, r0 + 6); k++) {
+                final String[] ic = ICONS[k];
+                TextView t = text(ic[1], 20, Theme.accent, false); t.setGravity(Gravity.CENTER); t.setTag(ic[0]);
+                t.setBackground(card(ic[0].equals(icSel[0]) ? Theme.accent & 0x55FFFFFF | 0x33000000 : Theme.fill, 12));
+                t.setOnClickListener(v -> { icSel[0] = ic[0]; for (TextView o : icViews) o.setBackground(card(o.getTag().equals(icSel[0]) ? Theme.accent & 0x55FFFFFF | 0x33000000 : Theme.fill, 12)); });
+                icViews.add(t);
+                LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(44), 1); l.setMargins(dp(3), dp(3), dp(3), dp(3)); rw.addView(t, l);
+            }
+            for (int k = Math.min(ICONS.length, r0 + 6); k < r0 + 6; k++) { View sp = new View(a); LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(0, dp(44), 1); l.setMargins(dp(3), dp(3), dp(3), dp(3)); rw.addView(sp, l); }
+            box.addView(rw);
+        }
         java.util.List<Sheet.Action> acts = new java.util.ArrayList<>(); acts.add(new Sheet.Action("Cancel", 0, null));
         if (c != null) acts.add(new Sheet.Action("Delete", 2, () -> Sheet.confirm(a, "This also deletes its " + entriesOf(c.optString("id")).size() + " entries. It can't be undone.", "Delete", () -> {
             for (JSONObject e : entriesOf(c.optString("id"))) store.remove("about", e); store.remove("categories", c); store.save(); aCat = null; aArtist = null; renderAbout(); })));
         acts.add(new Sheet.Action("Save", 1, () -> {
             String ti = nm.getText().toString().trim(); if (ti.isEmpty()) { Sheet.toast(a, "Add a name first"); return; }
             JSONObject w = c; if (w == null) { w = new JSONObject(); put(w, "id", java.util.UUID.randomUUID().toString()); put(w, "group", "more"); put(w, "icon", "grid"); store.ensure("categories").put(w); }
-            put(w, "name", ti); store.save(); renderAbout(); }));
+            put(w, "name", ti); put(w, "icon", icSel[0]); store.save(); renderAbout(); }));
         Sheet.open(a, c == null ? "New Category" : "Edit Category", box, acts.toArray(new Sheet.Action[0]));
     }
 

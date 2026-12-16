@@ -5,7 +5,7 @@ import android.view.*;
 
 /** Swipe between pages: they stick to the finger 1:1, release settles with a spring. pos is fractional (1.5 = halfway). */
 final class Pager extends ViewGroup {
-    interface Listener { void onPos(float pos); void onSettled(int index); }
+    interface Listener { void onPos(float pos); void onSettled(int index); default void onTarget(int index) {} }
 
     private float pos, vel, target;
     private boolean animating, dragging;
@@ -38,7 +38,9 @@ final class Pager extends ViewGroup {
     void jump(int i) { stop(); pos = target = i; setPos(pos); settled(); }
 
     void animateTo(int i) {
+        int old = Math.round(target);
         target = Math.max(0, Math.min(count() - 1, i));
+        if (listener != null && Math.round(target) != old && Math.round(target) != Math.round(pos)) listener.onTarget(Math.round(target));
         if (animating) return;
         animating = true; lastFrame = 0; layers(true);
         Choreographer.getInstance().postFrameCallback(tick);
