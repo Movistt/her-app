@@ -29,8 +29,7 @@ public final class QuickActivity extends Activity {
         Theme.init(this);
         boolean wish = !"letter".equals(getIntent().getAction());
         look = Widgets.look(this, getIntent().getIntExtra("design", 0));
-        int bg = (look.bg & 0x00FFFFFF) | 0xFF000000;
-        if ((look.bg >>> 24) != 0xFF) bg = 0xFF2A2624; // glass becomes solid so the text stays readable
+        int bg = look.dark ? 0xFF111112 : 0xFFFFFFFF; // clear widgets get a solid card so the text stays readable
         from = getIntent().getSourceBounds();
 
         FrameLayout root = new FrameLayout(this);
@@ -51,16 +50,16 @@ public final class QuickActivity extends Activity {
         if (wish) {
             HorizontalScrollView hs = new HorizontalScrollView(this); hs.setHorizontalScrollBarEnabled(false); LinearLayout chips = new LinearLayout(this); hs.addView(chips);
             TextView[] cv = new TextView[cats.length];
-            Runnable paint = () -> { for (int i = 0; i < cv.length; i++) { boolean on = cats[i][0].equals(cat[0]); cv[i].setTextColor(on ? (look.accent == 0xFFFFFFFF ? 0xFF2B221C : 0xFFFFFFFF) : look.onChip); cv[i].setBackground(Sheet.rect(on ? look.accent : look.chip, dp(16))); } };
+            Runnable paint = () -> { for (int i = 0; i < cv.length; i++) { boolean on = cats[i][0].equals(cat[0]); cv[i].setTextColor(on ? look.onAccent : look.text); cv[i].setBackground(Sheet.rect(on ? look.accent : look.chip, dp(16))); } };
             for (int i = 0; i < cats.length; i++) {
-                final int k = i; cv[i] = t(cats[i][1], 13, look.onChip, true); cv[i].setPadding(dp(12), dp(7), dp(12), dp(7));
+                final int k = i; cv[i] = t(cats[i][1], 13, look.text, true); cv[i].setPadding(dp(12), dp(7), dp(12), dp(7));
                 cv[i].setOnClickListener(v -> { cat[0] = cats[k][0]; paint.run(); });
                 LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(6); chips.addView(cv[i], l);
             }
             paint.run(); box.addView(hs, gap());
         }
 
-        TextView save = t("Save", 16, look.accent == 0xFFFFFFFF ? 0xFF2B221C : 0xFFFFFFFF, true); save.setGravity(Gravity.CENTER); save.setBackground(Sheet.rect(look.accent, dp(22)));
+        TextView save = t("Save", 16, look.onAccent, true); save.setGravity(Gravity.CENTER); save.setBackground(Sheet.rect(look.accent, dp(22)));
         save.setOnClickListener(v -> {
             String a = first.getText().toString().trim(), s = second.getText().toString().trim();
             if (wish ? a.isEmpty() : a.isEmpty() && s.isEmpty()) { first.requestFocus(); first.setHint(wish ? "Write the wish first" : "Write something first"); return; }
@@ -129,7 +128,7 @@ public final class QuickActivity extends Activity {
     private LinearLayout.LayoutParams gap() { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-1, -2); l.topMargin = dp(10); return l; }
 
     private EditText field(String hint, boolean multi) {
-        EditText e = new EditText(this); e.setHint(hint); e.setTextSize(16); e.setTextColor(look.onChip); e.setHintTextColor(look.sub);
+        EditText e = new EditText(this); e.setHint(hint); e.setTextSize(16); e.setTextColor(look.text); e.setHintTextColor(look.sub);
         e.setBackground(Sheet.rect(look.chip, dp(14))); e.setPadding(dp(14), dp(12), dp(14), dp(12));
         int type = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES;
         if (multi) { type |= InputType.TYPE_TEXT_FLAG_MULTI_LINE; e.setMinLines(4); e.setMaxLines(8); e.setGravity(Gravity.TOP); }

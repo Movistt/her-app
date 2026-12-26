@@ -11,6 +11,7 @@ import android.graphics.*;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.*;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -22,8 +23,8 @@ final class Widgets {
     static final int COUNT = 0, COUNTDOWN = 1, PHOTO = 2, QUICK = 3;
     static final String[] NAMES = {"Days together", "Countdown", "Photo", "Quick add"};
     static final Class<?>[] CLASSES = {Count.class, Countdown.class, Photo.class, Quick.class};
-    private static final String[] DESIGNS = {"Auto", "Cream", "Night", "Coral", "Glass"};
-    private static final String[] PHOTO_DESIGNS = {"Full", "Polaroid", "Round", "Heart"};
+    private static final String[] DESIGNS = {"Auto", "White", "Black", "Clear, black text", "Clear, white text"};
+    private static final String[] PHOTO_DESIGNS = {"Full", "White frame", "Round", "Heart", "Black frame"};
 
     static String[] designs(int type) { return type == PHOTO ? PHOTO_DESIGNS : DESIGNS; }
 
@@ -45,7 +46,7 @@ final class Widgets {
     public static final class Quick extends Base { public Quick() { super(QUICK); } }
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("widgets", 0); }
-    static int design(Context c, int id, int type) { SharedPreferences p = prefs(c); int v = p.getInt("w" + id, p.getInt("type" + type, 0)); return v < designs(type).length ? v : 0; }
+    static int design(Context c, int id, int type) { SharedPreferences p = prefs(c); int v = p.getInt("w" + id, p.getInt("type" + type, 0)); return v % 10 < designs(type).length ? v : 0; }
 
     /** A design picked inside the app applies to every widget of that kind. */
     static void setTypeDesign(Context c, int type, int design) {
@@ -97,27 +98,32 @@ final class Widgets {
     }
 
     // ---- colours ----
-    static final class Look { int bg, text, sub, accent, chip, onChip; }
+    /** A design number is the background (last digit) plus ten times the accent colour. */
+    static final String[] ACCENTS = {"No colour", "Coral", "Rose", "Blue", "Green", "Sand"};
+    private static final int[] ON_LIGHT = {0xFF000000, 0xFFD2553F, 0xFFB9566F, 0xFF3F6CAB, 0xFF457A57, 0xFF86693A};
+    private static final int[] ON_DARK = {0xFFFFFFFF, 0xFFF08C7B, 0xFFE9A3B5, 0xFF93B7EA, 0xFF97C8A7, 0xFFDCC59C};
+
+    static final class Look { boolean dark, clear; int bg, text, sub, line, accent, onAccent, chip; }
     static Look look(Context c, int design) {
-        Look l = new Look();
-        if (design == 0) {
+        Look l = new Look(); int back = design % 10, tone = design / 10; if (tone >= ACCENTS.length) tone = 0;
+        if (back == 0) {
             String mode = Theme.appearance(c);
-            boolean dark = mode.equals("dark") || (mode.equals("auto") && (c.getApplicationContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
-            design = dark ? 2 : 1;
-        }
-        switch (design) {
-            case 2: l.bg = 0xFF15120F; l.text = 0xFFF3EBE3; l.sub = 0xFFA89C92; l.accent = 0xFFEE7B69; l.chip = 0xFF2A2420; l.onChip = 0xFFF3EBE3; break;
-            case 3: l.bg = 0xFFE8735F; l.text = 0xFFFFFFFF; l.sub = 0xDDFFFFFF; l.accent = 0xFFFFFFFF; l.chip = 0x33FFFFFF; l.onChip = 0xFFFFFFFF; break;
-            case 4: l.bg = 0x73000000; l.text = 0xFFFFFFFF; l.sub = 0xCCFFFFFF; l.accent = 0xFFFFFFFF; l.chip = 0x40FFFFFF; l.onChip = 0xFFFFFFFF; break;
-            default: l.bg = 0xFFFBF6EF; l.text = 0xFF2B221C; l.sub = 0xFF7C6F66; l.accent = 0xFFE5705E; l.chip = 0x1A785C42; l.onChip = 0xFF2B221C;
-        }
+            l.dark = mode.equals("dark") || (mode.equals("auto") && (c.getApplicationContext().getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES);
+        } else l.dark = back == 2 || back == 4;
+        l.clear = back >= 3;
+        l.bg = l.dark ? 0xFF000000 : 0xFFFFFFFF; l.text = l.dark ? 0xFFFFFFFF : 0xFF000000;
+        l.sub = l.clear ? (l.dark ? 0xCCFFFFFF : 0xB3000000) : l.dark ? 0xFF98989D : 0xFF6E6E73;
+        l.line = l.dark ? 0x33FFFFFF : 0x24000000; l.chip = l.dark ? 0xFF242426 : 0xFFF2F2F4;
+        l.accent = l.dark ? ON_DARK[tone] : ON_LIGHT[tone]; l.onAccent = l.dark ? 0xFF000000 : 0xFFFFFFFF;
         return l;
     }
 
     // ---- painting ----
+    private static final Typeface THIN = Typeface.create("sans-serif-thin", Typeface.NORMAL), LIGHT = Typeface.create("sans-serif-light", Typeface.NORMAL);
+
     /** w and h in dp. */
     static Bitmap render(Context c, int type, int design, int w, int h) {
-        float s = Math.min(c.getResources().getDisplayMetrics().density, 900f / Math.max(w, h));
+        float s = Math.min(c.getResources().getDisplayMetrics().density, (type == PHOTO ? 900f : 1200f) / Math.max(w, h));
         Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)), Bitmap.Config.ARGB_8888);
         Canvas cv = new Canvas(b); cv.scale(s, s);
         Store st = new Store(c);
@@ -125,106 +131,98 @@ final class Widgets {
         if (type == PHOTO) photo(cv, p, st, design, w, h, s);
         else {
             Look l = look(c, design);
-            p.setColor(l.bg); cv.drawRoundRect(0, 0, w, h, 24, 24, p);
-            if (type == COUNT) count(cv, p, st, l, w, h, s);
+            if (!l.clear) { p.setColor(l.bg); cv.drawRoundRect(0, 0, w, h, 24, 24, p); }
+            if (type == COUNT) count(cv, p, st, l, w, h);
             else if (type == COUNTDOWN) countdown(cv, p, st, l, w, h);
             else quickArt(cv, p, l, w, h);
         }
         return b;
     }
 
-    private static void text(Canvas c, Paint p, String s, float x, float y, float size, int color, boolean bold, float maxW, Paint.Align align) {
-        p.setStyle(Paint.Style.FILL); p.setColor(color); p.setTypeface(bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT); p.setTextAlign(align); p.setTextSize(size);
-        float tw = p.measureText(s); if (tw > maxW && maxW > 0) p.setTextSize(size * maxW / tw);
+    private static void text(Canvas c, Paint p, String s, float x, float y, float size, int color, Typeface face, float maxW, Paint.Align align) {
+        p.setStyle(Paint.Style.FILL); p.setColor(color); p.setTypeface(face); p.setTextAlign(align); p.setTextSize(fit(p, s, size, face, maxW));
         c.drawText(s, x, y, p);
+    }
+
+    /** The size at which the text still fits into maxW. */
+    private static float fit(Paint p, String s, float size, Typeface face, float maxW) {
+        p.setTypeface(face); p.setTextSize(size); float tw = p.measureText(s);
+        return tw > maxW && maxW > 0 ? size * maxW / tw : size;
     }
 
     private static LocalDate date(String s) { try { return LocalDate.parse(s.trim()); } catch (Exception e) { return null; } }
 
-    private static void count(Canvas c, Paint p, Store st, Look l, int w, int h, float scale) {
-        JSONObject pr = st.profile();
-        LocalDate from = date(pr.optString("startDate", ""));
-        String name = pr.optString("nickname", ""); if (name.isEmpty()) name = pr.optString("name", "");
-        String num = from == null ? "♡" : String.format(Locale.UK, "%,d", Math.max(0, ChronoUnit.DAYS.between(from, LocalDate.now())));
-        String cap = from == null ? "Add your date in HER" : "DAYS TOGETHER";
-        JSONObject ph = pr.optJSONObject("photo");
-        Bitmap face = load(st, ph, 320);
-        boolean wide = w > h * 1.5f;
-        float cx = w / 2f, numSize = Math.min(h * (wide ? 0.42f : 0.27f), w * 0.3f);
-        if (wide) {
-            float r = face != null ? Math.min(h * 0.36f, w * 0.17f) : 0;
-            float left = 18;
-            if (face != null) { round(c, p, face, ph, 16 + r, h / 2f, r); left = 16 + r * 2 + 14; }
-            float room = w - left - 12;
-            text(c, p, num, left, h * 0.5f + numSize * 0.12f, numSize, l.accent, true, room, Paint.Align.LEFT);
-            text(c, p, (from == null ? cap : "days" + (name.isEmpty() ? " together" : " with " + name)), left, h * 0.5f + numSize * 0.12f + 18, 13, l.sub, false, room, Paint.Align.LEFT);
-        } else {
-            boolean showFace = face != null && h >= 110;
-            float r = showFace ? Math.min(w, h) * 0.17f : 0;
-            float block = (showFace ? r * 2 + 8 : 0) + numSize + 20, top = (h - block) / 2f;
-            if (showFace) { round(c, p, face, ph, cx, top + r, r); top += r * 2 + 8; }
-            text(c, p, num, cx, top + numSize * 0.85f, numSize, l.accent, true, w - 16, Paint.Align.CENTER);
-            text(c, p, cap, cx, top + numSize * 0.85f + 19, 11, l.sub, true, w - 16, Paint.Align.CENTER);
-        }
+    private static void count(Canvas c, Paint p, Store st, Look l, int w, int h) {
+        LocalDate from = date(st.profile().optString("startDate", ""));
+        if (from == null) { noDate(c, p, l, w, h); return; }
+        long days = Math.max(0, ChronoUnit.DAYS.between(from, LocalDate.now()));
+        number(c, p, l, w, h, String.valueOf(days), days == 1 ? "day" : "days", -1);
     }
 
     private static void countdown(Canvas c, Paint p, Store st, Look l, int w, int h) {
         JSONObject pr = st.profile();
         LocalDate from = date(pr.optString("anniversary", "")); if (from == null) from = date(pr.optString("startDate", ""));
-        if (from == null) { text(c, p, "Add your date in HER", w / 2f, h / 2f + 5, 14, l.sub, false, w - 20, Paint.Align.CENTER); return; }
+        if (from == null) { noDate(c, p, l, w, h); return; }
         LocalDate today = LocalDate.now(), next = from.withYear(today.getYear());
         if (next.isBefore(today)) next = from.withYear(today.getYear() + 1);
-        long days = ChronoUnit.DAYS.between(today, next); int years = next.getYear() - from.getYear();
-        String title = years <= 0 ? "Anniversary" : ordinal(years) + " anniversary";
-        String when = next.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM", Locale.UK));
-        String num = days == 0 ? "Today" : String.valueOf(days);
-        float prog = Math.max(0.02f, Math.min(1f, 1f - days / 365f));
+        long days = ChronoUnit.DAYS.between(today, next);
+        number(c, p, l, w, h, days == 0 ? "Today" : String.valueOf(days), days == 0 ? "anniversary" : days == 1 ? "day to go" : "days to go", Math.max(0.02f, Math.min(1f, 1f - days / 365f)));
+    }
+
+    private static void noDate(Canvas c, Paint p, Look l, int w, int h) {
+        text(c, p, "Add your date in HER", w / 2f, h / 2f + 5, 14, l.sub, Typeface.DEFAULT, w - 24, Paint.Align.CENTER);
+    }
+
+    /** One fine number, one small word, and a hairline of progress when prog is not negative. */
+    private static void number(Canvas c, Paint p, Look l, int w, int h, String num, String word, float prog) {
+        int small = l.accent == l.text ? l.sub : l.accent;
         if (w > h * 1.5f) {
-            float big = Math.min(h * 0.44f, w * 0.17f);
-            p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(big);
-            float nw = Math.min(p.measureText(num), w * 0.4f);
-            float mid = h / 2f - (h > 70 ? 4 : 0);
-            text(c, p, num, 18, mid + big * 0.35f, big, l.accent, true, w * 0.4f, Paint.Align.LEFT);
-            float left = 18 + nw + 12, room = w - left - 14;
-            text(c, p, days == 0 ? title : (days == 1 ? "day until" : "days until"), left, mid - 3, 13, l.sub, false, room, Paint.Align.LEFT);
-            text(c, p, days == 0 ? when : title, left, mid + 15, 15, l.text, true, room, Paint.Align.LEFT);
-            if (h > 70) bar(c, p, l, 18, h - 16, w - 18, prog);
+            float pad = 20, wordSize = h < 60 ? 14 : 16;
+            boolean line = prog >= 0 && h >= 64;
+            p.setTypeface(Typeface.DEFAULT); p.setTextSize(wordSize);
+            float wordW = Math.min(p.measureText(word), w * 0.45f), room = w - 2 * pad - wordW - 10;
+            float size = Math.min(h * (line ? 0.58f : 0.66f), 76);
+            Typeface face = size >= 44 ? THIN : LIGHT;
+            size = fit(p, num, size, face, room);
+            float base = (line ? (h - 14) / 2f : h / 2f) + size * 0.355f;
+            text(c, p, num, pad, base, size, l.text, face, room, Paint.Align.LEFT);
+            float numW = p.measureText(num);
+            text(c, p, word, pad + numW + 10, base, wordSize, small, Typeface.DEFAULT, wordW, Paint.Align.LEFT);
+            if (line) bar(c, p, l, pad, h - 16, w - pad, prog);
         } else {
-            float big = Math.min(h * 0.3f, w * 0.3f);
-            text(c, p, title.toUpperCase(Locale.UK), w / 2f, h * 0.22f + 4, 11, l.sub, true, w - 20, Paint.Align.CENTER);
-            text(c, p, num, w / 2f, h * 0.5f + big * 0.3f, big, l.accent, true, w - 20, Paint.Align.CENTER);
-            text(c, p, days == 0 ? when : (days == 1 ? "day" : "days") + " · " + when, w / 2f, h * 0.5f + big * 0.3f + 20, 13, l.text, false, w - 20, Paint.Align.CENTER);
-            if (h >= 130) bar(c, p, l, w * 0.18f, h - 18, w * 0.82f, prog);
+            boolean line = prog >= 0 && h >= 100;
+            float size = Math.min(Math.min(h * 0.46f, w * 0.5f), 120);
+            Typeface face = size >= 44 ? THIN : LIGHT;
+            size = fit(p, num, size, face, w - 32);
+            float digits = size * 0.71f, block = digits + 26 + (line ? 20 : 0), top = (h - block) / 2f;
+            text(c, p, num, w / 2f, top + digits, size, l.text, face, w - 32, Paint.Align.CENTER);
+            text(c, p, word, w / 2f, top + digits + 24, 14, small, Typeface.DEFAULT, w - 24, Paint.Align.CENTER);
+            if (line) { float half = Math.min(w * 0.3f, 70); bar(c, p, l, w / 2f - half, top + digits + 43, w / 2f + half, prog); }
         }
     }
 
     private static void bar(Canvas c, Paint p, Look l, float x0, float y, float x1, float prog) {
-        p.setStyle(Paint.Style.FILL); p.setColor(l.chip); c.drawRoundRect(x0, y - 3, x1, y + 3, 3, 3, p);
-        p.setColor(l.accent); c.drawRoundRect(x0, y - 3, x0 + (x1 - x0) * prog, y + 3, 3, 3, p);
+        p.setStyle(Paint.Style.FILL); p.setColor(l.line); c.drawRoundRect(x0, y - 1, x1, y + 1, 1, 1, p);
+        p.setColor(l.accent); c.drawRoundRect(x0, y - 1, x0 + (x1 - x0) * prog, y + 1, 1, 1, p);
     }
 
-    private static String ordinal(int n) { String[] s = {"th", "st", "nd", "rd"}; int v = n % 100; int i = (v - 20) % 10; return n + (i >= 0 && i < 4 ? s[i] : v < 4 ? s[v] : s[0]); }
-
     private static void quickArt(Canvas c, Paint p, Look l, int w, int h) {
-        boolean tall = h > w * 0.9f; float m = Math.min(10, h * 0.1f);
-        RectF a = tall ? new RectF(m, m, w - m, h / 2f - m / 2) : new RectF(m, m, w / 2f - m / 2, h - m);
-        RectF b = tall ? new RectF(m, h / 2f + m / 2, w - m, h - m) : new RectF(w / 2f + m / 2, m, w - m, h - m);
-        quickButton(c, p, l, a, true); quickButton(c, p, l, b, false);
+        boolean tall = h > w * 0.9f;
+        quickButton(c, p, l, tall ? new RectF(0, 0, w, h / 2f) : new RectF(0, 0, w / 2f, h), true);
+        quickButton(c, p, l, tall ? new RectF(0, h / 2f, w, h) : new RectF(w / 2f, 0, w, h), false);
+        p.setStyle(Paint.Style.FILL); p.setColor(l.line);
+        if (tall) c.drawRect(w * 0.25f, h / 2f - 0.5f, w * 0.75f, h / 2f + 0.5f, p); else c.drawRect(w / 2f - 0.5f, h * 0.28f, w / 2f + 0.5f, h * 0.72f, p);
     }
 
     private static void quickButton(Canvas c, Paint p, Look l, RectF r, boolean wish) {
-        p.setStyle(Paint.Style.FILL); p.setColor(l.chip); c.drawRoundRect(r, 18, 18, p);
-        boolean stacked = r.height() > 80;
-        String label = wish ? "New wish" : "New letter";
-        p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(14);
-        float ix, iy, icon = 11;
-        boolean labelFits = stacked || r.width() >= 96;
-        if (stacked) { ix = r.centerX(); iy = r.centerY() - 12; text(c, p, label, r.centerX(), r.centerY() + 22, 14, l.onChip, true, r.width() - 8, Paint.Align.CENTER); }
-        else if (labelFits) {
-            float tw = Math.min(p.measureText(label), r.width() - 40), total = icon * 2 + 8 + tw, x = r.centerX() - total / 2;
-            ix = x + icon; iy = r.centerY(); text(c, p, label, x + icon * 2 + 8, r.centerY() + 5, 14, l.onChip, true, tw, Paint.Align.LEFT);
-        } else { ix = r.centerX(); iy = r.centerY(); }
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(l.accent);
+        String label = wish ? "Wish" : "Letter"; float ix = r.centerX(), iy = r.centerY();
+        if (r.height() > 80) { iy -= 12; text(c, p, label, r.centerX(), r.centerY() + 24, 14, l.text, Typeface.DEFAULT, r.width() - 16, Paint.Align.CENTER); }
+        else if (r.width() >= 92) {
+            p.setTypeface(Typeface.DEFAULT); p.setTextSize(15);
+            float tw = p.measureText(label), x = r.centerX() - (20 + 10 + tw) / 2; ix = x + 10;
+            text(c, p, label, x + 30, r.centerY() + 5.3f, 15, l.text, Typeface.DEFAULT, 0, Paint.Align.LEFT);
+        }
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.5f); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND); p.setColor(l.accent);
         if (wish) { c.drawLine(ix - 8, iy, ix + 8, iy, p); c.drawLine(ix, iy - 8, ix, iy + 8, p); }
         else { c.drawRoundRect(ix - 10, iy - 7, ix + 10, iy + 7, 3, 3, p); Path f = new Path(); f.moveTo(ix - 9, iy - 5); f.lineTo(ix, iy + 1); f.lineTo(ix + 9, iy - 5); c.drawPath(f, p); }
         p.setStyle(Paint.Style.FILL);
@@ -258,16 +256,13 @@ final class Widgets {
         for (int i = 0; i < all.length(); i++) { JSONObject o = all.optJSONObject(i); if (o != null && o.optJSONObject("image") != null) pics.add(o); }
         JSONObject o = pics.isEmpty() ? null : pics.get((int) Math.floorMod(LocalDate.now().toEpochDay(), (long) pics.size()));
         Bitmap b = o == null ? null : load(st, o.optJSONObject("image"), Math.round(Math.max(w, h) * scale));
-        if (b == null) { p.setColor(0xFF231E1A); c.drawRoundRect(0, 0, w, h, 24, 24, p); text(c, p, "Add pictures in HER", w / 2f, h / 2f + 5, 14, 0xFFA89C92, false, w - 20, Paint.Align.CENTER); return; }
-        String caption = o.optString("caption", "");
-        if (design == 1) { // polaroid
-            p.setColor(0xFFFDFAF5); c.drawRoundRect(0, 0, w, h, 14, 14, p);
-            float m = Math.max(6, Math.min(w, h) * 0.05f), bottom = Math.max(m, Math.min(36, h * 0.17f));
-            BoardView.drawCrop(c, p, b, new RectF(m, m, w - m, h - bottom - (caption.isEmpty() ? 0 : 4)), o);
-            if (!caption.isEmpty()) text(c, p, caption, w / 2f, h - bottom / 2f + 4, 13, 0xFF4A3D33, false, w - 2 * m, Paint.Align.CENTER);
+        if (b == null) { p.setColor(0xFF000000); c.drawRoundRect(0, 0, w, h, 24, 24, p); text(c, p, "Add pictures in HER", w / 2f, h / 2f + 5, 14, 0xFF98989D, Typeface.DEFAULT, w - 20, Paint.Align.CENTER); return; }
+        if (design == 1 || design == 4) { // thin even frame
+            p.setColor(design == 1 ? 0xFFFFFFFF : 0xFF000000); c.drawRoundRect(0, 0, w, h, 24, 24, p);
+            Path in = new Path(); in.addRoundRect(8, 8, w - 8, h - 8, 16, 16, Path.Direction.CW);
+            clipped(c, p, b, o, in, new RectF(8, 8, w - 8, h - 8));
         } else if (design == 2) {
-            float r = Math.min(w, h) / 2f - 4;
-            p.setColor(0xFFFFFFFF); c.drawCircle(w / 2f, h / 2f, r + 4, p); round(c, p, b, o, w / 2f, h / 2f, r);
+            round(c, p, b, o, w / 2f, h / 2f, Math.min(w, h) / 2f);
         } else if (design == 3) {
             float z = Math.min(w, h), x = (w - z) / 2f, y = (h - z) / 2f;
             Path heart = new Path();
@@ -280,11 +275,6 @@ final class Widgets {
         } else {
             Path all4 = new Path(); all4.addRoundRect(0, 0, w, h, 24, 24, Path.Direction.CW);
             clipped(c, p, b, o, all4, new RectF(0, 0, w, h));
-            if (!caption.isEmpty()) {
-                p.setShader(new LinearGradient(0, h - 52, 0, h, 0x00000000, 0x99000000, Shader.TileMode.CLAMP));
-                c.save(); c.clipRect(0, h - 52, w, h); c.drawRoundRect(0, 0, w, h, 24, 24, p); c.restore(); p.setShader(null);
-                text(c, p, caption, 14, h - 14, 14, 0xFFFFFFFF, true, w - 28, Paint.Align.LEFT);
-            }
         }
     }
 
@@ -294,24 +284,44 @@ final class Widgets {
         LinearLayout box = new LinearLayout(a); box.setOrientation(LinearLayout.VERTICAL);
         int pw = type == COUNT ? 160 : type == PHOTO ? 200 : 300, ph = type == COUNT ? 160 : type == PHOTO ? 200 : type == QUICK ? 80 : 96;
         ImageView prev = new ImageView(a); prev.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        FrameLayout stage = new FrameLayout(a); stage.setBackground(Sheet.rect(Theme.dark ? 0xFF3A322C : 0xFFD9CCBC, 20 * d));
+        FrameLayout stage = new FrameLayout(a);
         stage.addView(prev, new FrameLayout.LayoutParams(Math.round(pw * d), Math.round(ph * d), Gravity.CENTER));
         box.addView(stage, new LinearLayout.LayoutParams(-1, Math.round((ph + 36) * d)));
         HorizontalScrollView hs = new HorizontalScrollView(a); hs.setHorizontalScrollBarEnabled(false);
         LinearLayout chips = new LinearLayout(a); hs.addView(chips);
         String[] names = designs(type); TextView[] cv = new TextView[names.length];
-        java.util.function.IntConsumer paint = sel -> {
-            prev.setImageBitmap(render(a, type, sel, pw, ph));
-            for (int i = 0; i < cv.length; i++) { cv[i].setTextColor(i == sel ? Theme.onAccent : Theme.text); cv[i].setBackground(Sheet.rect(i == sel ? Theme.accent : Theme.fill, 18 * d)); }
+        View[] dots = new View[type == PHOTO ? 0 : ACCENTS.length];
+        final int[] pick = {selected % 10, selected / 10};
+        Runnable paint = () -> {
+            int design = pick[0] + 10 * pick[1];
+            boolean dark = type == PHOTO ? Theme.dark : look(a, design).dark;
+            stage.setBackground(Sheet.rect(dark ? 0xFF2C2C2E : 0xFFDCDCE0, 20 * d));
+            prev.setImageBitmap(render(a, type, design, pw, ph));
+            for (int i = 0; i < cv.length; i++) { cv[i].setTextColor(i == pick[0] ? Theme.onAccent : Theme.text); cv[i].setBackground(Sheet.rect(i == pick[0] ? Theme.accent : Theme.fill, 18 * d)); }
+            for (int i = 0; i < dots.length; i++) {
+                android.graphics.drawable.GradientDrawable ring = Sheet.rect(0, 18 * d), dot = Sheet.rect((Theme.dark ? ON_DARK : ON_LIGHT)[i], 13 * d);
+                if (i == pick[1]) ring.setStroke(Math.round(2 * d), Theme.text);
+                android.graphics.drawable.LayerDrawable both = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{ring, dot});
+                int in = Math.round(5 * d); both.setLayerInset(1, in, in, in, in); dots[i].setBackground(both);
+            }
         };
         for (int i = 0; i < names.length; i++) {
             final int k = i; TextView t = new TextView(a); t.setText(names[i]); t.setTextSize(14); t.setTypeface(Typeface.DEFAULT_BOLD);
             t.setPadding(Math.round(14 * d), Math.round(8 * d), Math.round(14 * d), Math.round(8 * d)); cv[i] = t;
-            t.setOnClickListener(v -> { paint.accept(k); onPick.accept(k); });
+            t.setOnClickListener(v -> { pick[0] = k; paint.run(); onPick.accept(pick[0] + 10 * pick[1]); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2); lp.rightMargin = Math.round(8 * d); chips.addView(t, lp);
         }
-        paint.accept(selected);
         LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(-1, -2); hl.topMargin = Math.round(10 * d); box.addView(hs, hl);
+        if (dots.length > 0) {
+            LinearLayout row = new LinearLayout(a);
+            for (int i = 0; i < dots.length; i++) {
+                final int k = i; dots[i] = new View(a); dots[i].setContentDescription(ACCENTS[i]);
+                dots[i].setOnClickListener(v -> { pick[1] = k; paint.run(); onPick.accept(pick[0] + 10 * pick[1]); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(Math.round(36 * d), Math.round(36 * d)); lp.rightMargin = Math.round(10 * d); row.addView(dots[i], lp);
+            }
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2); rl.topMargin = Math.round(12 * d); box.addView(row, rl);
+        }
+        paint.run();
         return box;
     }
 

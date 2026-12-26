@@ -157,7 +157,7 @@ final class SettingsPanel extends FrameLayout {
 
     private View widgetsPage() {
         LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
-        TextView hint = t("Pick a design, then add it. Hold a widget on the home screen to resize it.", 14, Theme.text2, false); hint.setPadding(dp(4), 0, dp(4), 0); body.addView(hint);
+        TextView hint = t("Pick a background and a colour, then add it. Hold a widget on the home screen to resize it.", 14, Theme.text2, false); hint.setPadding(dp(4), 0, dp(4), 0); body.addView(hint);
         for (int i = 0; i < Widgets.NAMES.length; i++) {
             final int type = i;
             body.addView(header(Widgets.NAMES[i]));
