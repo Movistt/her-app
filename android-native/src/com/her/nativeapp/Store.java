@@ -10,12 +10,14 @@ import java.util.*;
 final class Store {
     final File dir, imgDir, dataFile;
     JSONObject data = new JSONObject();
+    long stamp; // file time of what we hold, to notice changes made from a widget
 
     Store(Context c) {
         dir = c.getFilesDir(); imgDir = new File(dir, "img"); imgDir.mkdirs();
         dataFile = new File(dir, "her.json");
         try (InputStream in = new FileInputStream(dataFile)) { data = new JSONObject(new String(readAll(in), "UTF-8")); }
         catch (Exception e) { data = new JSONObject(); }
+        stamp = dataFile.lastModified();
     }
 
     JSONArray list(String store) { JSONArray a = data.optJSONArray(store); return a == null ? new JSONArray() : a; }
@@ -24,6 +26,7 @@ final class Store {
 
     void save() {
         try (FileOutputStream o = new FileOutputStream(dataFile)) { o.write(data.toString().getBytes("UTF-8")); } catch (IOException ignored) {}
+        stamp = dataFile.lastModified();
     }
 
     /** Replace everything with a web-app backup file. Returns a short summary. */

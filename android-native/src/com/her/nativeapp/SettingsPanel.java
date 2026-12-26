@@ -110,6 +110,8 @@ final class SettingsPanel extends FrameLayout {
             row(1, 0xFFE0A030, pg.hasCode() ? "Change wishlist code" : "Set wishlist code", null, () -> push(codePage()))));
         body.addView(header("Appearance"));
         body.addView(appearance());
+        body.addView(header("Home Screen"));
+        body.addView(group(row(5, 0xFFEE7B69, "Widgets", null, () -> push(widgetsPage()))));
         body.addView(header("Data"));
         body.addView(group(
             row(2, 0xFF3C8DEB, "Check for updates", "Version " + Updater.versionName(a), () -> close(pg::checkUpdate)),
@@ -151,6 +153,20 @@ final class SettingsPanel extends FrameLayout {
             pg.saveWishCode(n); close(() -> { if (pg.onChanged != null) pg.onChanged.run(); });
         };
         return shell(cur.isEmpty() ? "Set Code" : "Change Code", true, body, "Save", save);
+    }
+
+    private View widgetsPage() {
+        LinearLayout body = new LinearLayout(a); body.setOrientation(LinearLayout.VERTICAL);
+        TextView hint = t("Pick a design, then add it. Hold a widget on the home screen to resize it.", 14, Theme.text2, false); hint.setPadding(dp(4), 0, dp(4), 0); body.addView(hint);
+        for (int i = 0; i < Widgets.NAMES.length; i++) {
+            final int type = i;
+            body.addView(header(Widgets.NAMES[i]));
+            body.addView(Widgets.chooser(a, type, Widgets.design(a, -1, type), k -> Widgets.setTypeDesign(a, type, k)));
+            TextView add = t("Add to Home Screen", 16, Theme.onAccent, true); add.setGravity(Gravity.CENTER); add.setBackground(Sheet.rect(Theme.accent, dp(22)));
+            add.setOnClickListener(v -> { if (!Widgets.pin(a, type)) Sheet.toast(a, "Hold your home screen and choose Widgets › HER"); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(46)); lp.topMargin = dp(12); body.addView(add, lp);
+        }
+        return shell("Widgets", true, body, null, null);
     }
 
     private View docPage(String title, String text) {

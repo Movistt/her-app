@@ -152,7 +152,7 @@ final class Sheet {
         if (closing) return; closing = true; if (current == this) current = null;
         View f = a.getCurrentFocus(); if (f != null) ((android.view.inputmethod.InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(f.getWindowToken(), 0);
         scrim.animate().alpha(0f).setDuration(220).start();
-        panel.animate().translationY(panel.getHeight() + dp(40)).setDuration(260).withEndAction(() -> { ((ViewGroup) layer.getParent()).removeView(layer); if (after != null) after.run(); }).start();
+        panel.animate().translationY(panel.getHeight() + dp(40)).setDuration(260).withEndAction(() -> { if (layer.getParent() != null) ((ViewGroup) layer.getParent()).removeView(layer); if (after != null) after.run(); }).start();
     }
 
     /** Small pill at the bottom that fades out by itself. */

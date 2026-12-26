@@ -60,7 +60,13 @@ public class MainActivity extends Activity {
     }
     private boolean intro = true; private int lastTab = -1;
 
-    @Override protected void onResume() { super.onResume(); Updater.resume(this); }
+    @Override protected void onResume() {
+        super.onResume(); Updater.resume(this);
+        if (store.dataFile.lastModified() != store.stamp) { // something was added from a widget
+            Sheet.dismissCurrent(); SettingsPanel.current = null; store = new Store(this); build(pager.index());
+        }
+    }
+    @Override protected void onPause() { super.onPause(); Widgets.updateAll(this); }
 
     @Override protected void onStop() { super.onStop(); if (pages != null) pages.lock(); }
 
